@@ -688,9 +688,10 @@ const INJ={heart:['cuore',900,1,'Hai lacerato il cuore! Emorragia massiva: clamp
  liver:['fegato',60,0,'Lesione del fegato: sanguina. Tampona con la garza o clampa, poi sutura.'],livermass:['fegato',60,0,'Lesione del fegato: sanguina. Tampona e sutura.'],spleen:['milza',50,0,'Lesione della milza: sanguina. Tampona con la garza.'],
  lung:['polmone',20,0,'Lesione polmonare: perde aria e sangue, la saturazione cala. Sutura il polmone.'],bowel:['intestino',4,0,'Perforazione intestinale: contaminazione dell\'addome, rischio di peritonite. Sutura la breccia.'],
  tongue:['lingua',10,0,'Hai tagliato la lingua: sanguina. Coagula o sutura.'],floor:['pavimento della bocca',5,0,'Incisione fuori dal margine previsto.'],pericardium:['pericardio',3,0,'Incisione del pericardio fuori traccia.'],mass:['massa',12,0,'Hai inciso dentro la massa: rischio di disseminare cellule tumorali.'],skin:['cute',.8,0,'Hai inciso la cute fuori dalla linea prevista.']};
+function nearGuide(s,p){if(!s||s.t!=='path'||!s.guidePts||!s.guidePts.length)return false;const tl=(CASE.near?.0035:.011)*2.5;return s.guidePts.some(g=>g.p.distanceTo(p)<tl)}
 function scrDist(p,e){const rc=renderer.domElement.getBoundingClientRect(),q=p.clone().project(camera);return Math.hypot(rc.left+(q.x+1)/2*rc.width-e.clientX,rc.top+(1-q.y)/2*rc.height-e.clientY)}
 function hazardCheck(h){if(h&&CUT.includes(tool)){const part=h.object.userData.part,ij=INJ[part],s=cur();const o0=h.object.userData.root||h.object;
-  const legit=s&&allow(s,tool).ok&&(s.t==='spots'||(s.t==='path'&&isTarget(s,h)));if(ij&&!(o0.userData.hazard)&&!legit){const o=h.object,list=o.userData.inj||(o.userData.inj=[]),md=CASE.near?.004:.012;
+  const legit=s&&allow(s,tool).ok&&(s.t==='spots'||(s.t==='path'&&(isTarget(s,h)||nearGuide(s,h.point))));if(ij&&!(o0.userData.hazard)&&!legit){const o=h.object,list=o.userData.inj||(o.userData.inj=[]),md=CASE.near?.004:.012;
    if(list.length<4&&!list.some(p=>p.distanceTo(h.point)<md)){list.push(h.point.clone());const b=addBleed(h.point,ij[1],{art:ij[1]>100,n:h.wn});b.inj={n:ij[0],fatal:!!ij[2],air:part==='lung',rate:ij[1]};b.hem=true;
     if(part==='lung')P.airleak=(P.airleak||0)+.12;if(part==='bowel')P.contam=true;P.stim+=.3;err(ij[3])}return}}
  hazardCheck0(h)}

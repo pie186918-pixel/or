@@ -250,7 +250,7 @@ const smokeTex=(()=>{const c=document.createElement('canvas');c.width=c.height=6
 const smokes=[];function smoke(p){for(let i=0;i<6;i++){const s=new THREE.Sprite(new THREE.SpriteMaterial({map:smokeTex,transparent:true,depthWrite:false,opacity:.7}));s.position.copy(p);s.scale.setScalar(.006);scene.add(s);smokes.push({s,v:V((Math.random()-.5)*.01,.025+Math.random()*.02,(Math.random()-.5)*.01),life:0})}}
 /* bleeding sources */
 let bleeds=[];
-function addBleed(p,rate,o={}){const b={p:p.clone(),n:(o.n||V(0,1,0)).clone(),rate,art:!!o.art,on:true,id:o.id||'',acc:0,mesh:null};bleeds.push(b);return b}
+function addBleed(p,rate,o={}){const b={t0:simT,p:p.clone(),n:(o.n||V(0,1,0)).clone(),rate,art:!!o.art,on:true,id:o.id||'',acc:0,mesh:null};bleeds.push(b);return b}
 /* pool */
 function makePool(o){const m=new THREE.Mesh(new THREE.CircleGeometry(1,72),bloodMat());m.rotation.x=-Math.PI/2;m.receiveShadow=true;m.userData.o=o;O.pool=m;world.add(m);reg(m,'pool');O.poolVol=o.vol;updatePool();return m}
 function updatePool(){const m=O.pool;if(!m)return;const o=m.userData.o,v=Math.max(0,O.poolVol);const y=o.y0+o.k*Math.pow(v,.55);m.position.set(o.cx||0,y,o.cz||0);const e=clamp((y-o.dishC)/o.dishR,-1,1),s=Math.sqrt(Math.max(0,1-e*e));m.scale.set(o.rx*s*(v>2?1:.0001),o.rz*s*(v>2?1:.0001),1);m.visible=v>2}
@@ -294,11 +294,44 @@ function visibleUp(o){while(o){if(!o.visible)return false;o=o.parent}return true
 function partOf(h){return h?(h.object.userData.part||''):''}
 
 /* guide dots (surgical marker) */
-const guideMesh=new THREE.InstancedMesh(new THREE.SphereGeometry(1,8,6),new THREE.MeshStandardMaterial({color:0x6a2bd6,emissive:0x3b0f8a,emissiveIntensity:.6,roughness:.5}),200);guideMesh.count=0;scene.add(guideMesh);
-function showGuide(pts){if(!pts||!hints){guideMesh.count=0;return}const n=Math.min(200,pts.length);for(let i=0;i<n;i++){M4.compose(pts[i].p.clone().addScaledVector(pts[i].n,.0008),Q.identity(),S3.setScalar(.0011));guideMesh.setMatrixAt(i,M4)}guideMesh.count=n;guideMesh.instanceMatrix.needsUpdate=true}
+const guideMesh=new THREE.InstancedMesh(new THREE.SphereGeometry(1,8,6),new THREE.MeshStandardMaterial({color:0x8a3ffc,emissive:0x5a1ad0,emissiveIntensity:.9,roughness:.5}),800);guideMesh.count=0;guideMesh.frustumCulled=false;scene.add(guideMesh);
+function showGuide(pts){if(!pts||!hints){guideMesh.count=0;return}let k=0;const rr=CASE&&CASE.near?.0005:.0014;for(let i=0;i<pts.length&&k<790;i++){const a=pts[i],b=pts[Math.min(i+1,pts.length-1)];for(let j=0;j<(i<pts.length-1?3:1);j++){const p=a.p.clone().lerp(b.p,j/3).addScaledVector(a.n,.0009);M4.compose(p,Q.identity(),S3.setScalar(rr));guideMesh.setMatrixAt(k++,M4)}}guideMesh.count=k;guideMesh.instanceMatrix.needsUpdate=true}
 /* live cut marks */
-const cutMesh=new THREE.InstancedMesh(new THREE.SphereGeometry(1,8,6),new THREE.MeshPhysicalMaterial({color:0x7a0a0c,roughness:.12,clearcoat:1}),3000);cutMesh.count=0;scene.add(cutMesh);
+const cutMesh=new THREE.InstancedMesh(new THREE.SphereGeometry(1,8,6),new THREE.MeshPhysicalMaterial({color:0x7a0a0c,roughness:.12,clearcoat:1}),3000);cutMesh.count=0;cutMesh.frustumCulled=false;scene.add(cutMesh);
 function addCutMark(p,n,s=.0011){if(cutMesh.count>=3000)return;M4.compose(p.clone().addScaledVector(n,.0003),Q.setFromUnitVectors(V(0,1,0),n),S3.set(s,s*.45,s));cutMesh.setMatrixAt(cutMesh.count++,M4);cutMesh.instanceMatrix.needsUpdate=true}
+const segMat=new THREE.MeshPhysicalMaterial({color:0x5e0508,roughness:.1,clearcoat:1});
+const segS=new THREE.InstancedMesh(new THREE.CylinderGeometry(1,1,1,6),segMat,4000),segF=new THREE.InstancedMesh(new THREE.CylinderGeometry(1,1,1,6),segMat,4000);segS.count=segF.count=0;segS.frustumCulled=segF.frustumCulled=false;scene.add(segS,segF);
+function seg(mesh,a,b,n){if(mesh.count>=4000)return;const rr=CASE&&CASE.near?.00035:.0008,d=b.clone().sub(a),L=d.length();if(L<1e-5||L>.03)return;const mid=a.clone().add(b).multiplyScalar(.5).addScaledVector(n,.00025);
+ M4.compose(mid,Q.setFromUnitVectors(V(0,1,0),d.normalize()),S3.set(rr,L+rr,rr*.6));mesh.setMatrixAt(mesh.count++,M4);mesh.instanceMatrix.needsUpdate=true;if(Math.random()<.25)addCutMark(b,n,rr*(1.3+Math.random()))}
+/* instrument models that follow the pointer */
+const TM={};
+function buildTool(id){const g=new THREE.Group(),m=new THREE.MeshStandardMaterial({color:0xe3e7ec,metalness:1,roughness:.2}),pl=c=>new THREE.MeshStandardMaterial({color:c,roughness:.45});
+ const bx=(w,h,d,mt,x,y,z=0,rz=0)=>{const b=new THREE.Mesh(new THREE.BoxGeometry(w,h,d),mt);b.position.set(x,y,z);b.rotation.z=rz;b.castShadow=true;g.add(b);return b};
+ const cy=(rad,h,mt,x,y,z=0)=>{const c=new THREE.Mesh(new THREE.CylinderGeometry(rad,rad,h,14),mt);c.position.set(x,y,z);c.castShadow=true;g.add(c);return c};
+ const rg=(rad,x,y)=>{const t=new THREE.Mesh(new THREE.TorusGeometry(rad,.0013,8,22),m);t.position.set(x,y,0);t.castShadow=true;g.add(t)};
+ const sc=(jaw,len)=>{for(const sg of [1,-1]){const a=Math.atan2(.011,len)*sg;bx(.0016,jaw,.0012,m,0,jaw/2,sg*.0007);const sh=bx(.0022,len-jaw,.0016,m,Math.sin(a)*(len-jaw)/2,jaw+(len-jaw)/2,sg*.0007,-a);rg(.0075,Math.sin(a)*(len-jaw)+sg*.004,len+.006)}const pv=cy(.0026,.004,m,0,jaw);pv.rotation.x=Math.PI/2};
+ if(id==='bisturi'){const sh=new THREE.Shape();sh.moveTo(0,0);sh.quadraticCurveTo(.0075,.009,.0058,.023);sh.lineTo(.0018,.031);sh.lineTo(-.0013,.031);sh.lineTo(-.0013,.012);sh.lineTo(0,0);
+  const bl=new THREE.Mesh(new THREE.ExtrudeGeometry(sh,{depth:.0003,bevelEnabled:false}),new THREE.MeshStandardMaterial({color:0xf6f8fa,metalness:1,roughness:.06}));bl.position.z=-.00015;bl.castShadow=true;g.add(bl);
+  bx(.0042,.014,.0018,m,0,.036);bx(.0065,.1,.0024,m,0,.09)}
+ if(id==='metz')sc(.026,.15);if(id==='kelly'){sc(.03,.13);for(let k=0;k<3;k++)bx(.004,.0012,.004,m,0,.12+k*.003)}
+ if(id==='porta'){sc(.016,.15);const nd=new THREE.Mesh(new THREE.TorusGeometry(.005,.00045,6,20,Math.PI),m);nd.position.set(.004,.001,0);g.add(nd);const th=tube([[.009,.001,0],[.02,.01,.004],[.03,.03,.0]],.00035,(c)=>c.setRGB(.15,.25,.75),pl(0x2a46c4),{seg:20,rs:5});g.add(th)}
+ if(id==='satinsky'){sc(.012,.17);const j=new THREE.Mesh(new THREE.TorusGeometry(.013,.0016,8,24,Math.PI*.8),m);j.position.set(-.006,.012,0);j.rotation.z=Math.PI*.7;g.add(j)}
+ if(id==='adson'){for(const sg of [1,-1])bx(.0026,.12,.0009,m,sg*.003,.06,0,-sg*.05)}
+ if(id==='ligasure'){bx(.002,.012,.004,m,0,.006);cy(.0028,.2,pl(0x3a3f46),0,.112);bx(.016,.05,.03,pl(0x2a2e33),0,.23);bx(.01,.04,.012,pl(0x1f6fb5),.012,.2,0,.3)}
+ if(id==='elettro'){cy(.0011,.02,m,0,.01);const pen=cy(.0055,.11,pl(0xf0f0ee),0,.075);bx(.004,.012,.003,pl(0xe4c321),0,.07,.0055);bx(.004,.012,.003,pl(0x2f6fd0),0,.085,.0055);g.add(tube([[0,.13,0],[.01,.17,.01],[.03,.2,.02]],.0015,c=>c.setRGB(.9,.9,.9),pl(0xdddddd),{seg:20,rs:6}))}
+ if(id==='aspira'){g.add(tube([[0,0,0],[0,.012,0],[.002,.05,.008],[.004,.17,.02]],.0032,c=>c.setRGB(.9,.95,.97),new THREE.MeshPhysicalMaterial({color:0xf2f8fa,roughness:.1,transmission:.7,thickness:.002,transparent:true,opacity:.85}),{seg:40,rs:10}))}
+ if(id==='garza'){const gz=bx(.05,.004,.05,new THREE.MeshStandardMaterial({color:0xf4f4f0,roughness:.95,map:tex('drape').map}),0,.002);gz.material.color.set(0xffffff);bx(.05,.0042,.006,pl(0x3d7be0),0,.002,.018)}
+ if(id==='divar'){bx(.003,.15,.003,m,0,.085);for(let k=-1;k<=1;k++)bx(.002,.012,.002,m,k*.005,.004,0,.0);bx(.014,.003,.003,m,0,.01)}
+ g.visible=false;return g}
+let hoverE=null,lastTip=null;const moveDir=V(1,0,0);
+renderer.domElement.addEventListener('pointermove',e=>{hoverE=e});renderer.domElement.addEventListener('pointerleave',()=>{hoverE=null});
+function updTool(){for(const k in TM)TM[k].visible=false;if(!hoverE||tool==='mano'||!running||!CASE)return;const h=pick(hoverE);if(!h)return;
+ const mdl=TM[tool]||(TM[tool]=buildTool(tool),scene.add(TM[tool]),TM[tool]);mdl.visible=true;
+ if(lastTip){const d=h.point.clone().sub(lastTip);if(d.length()>.0008)moveDir.lerp(d.normalize(),.4).normalize()}lastTip=h.point.clone();
+ const n=h.wn.clone(),toC=camera.position.clone().sub(h.point).normalize(),right=V().setFromMatrixColumn(camera.matrixWorld,0);
+ const y=tool==='garza'?n:CUT.includes(tool)||tool==='porta'?n.clone().multiplyScalar(.8).addScaledVector(moveDir,-.5).addScaledVector(right,.15).addScaledVector(toC,.15).normalize():n.clone().multiplyScalar(.7).addScaledVector(toC,.35).addScaledVector(right,.15).normalize();
+ let x=moveDir.clone().addScaledVector(y,-moveDir.dot(y));if(x.lengthSq()<1e-6)x=right.clone();x.normalize();const z=V().crossVectors(x,y).normalize();x.crossVectors(y,z);
+ mdl.quaternion.setFromRotationMatrix(new THREE.Matrix4().makeBasis(x,y,z));mdl.position.copy(h.point).addScaledVector(n,.0004);mdl.scale.setScalar(CASE.near?.38:1)}
 /* stitches */
 function stitch(p,n,dir,len=.006,col=0x2a52c9){const g=new THREE.TorusGeometry(len/2,.00045,6,16,Math.PI);const m=new THREE.Mesh(g,new THREE.MeshStandardMaterial({color:col,roughness:.35}));m.position.copy(p).addScaledVector(n,.0002);
  const across=V().crossVectors(n,dir).normalize();const basis=new THREE.Matrix4().makeBasis(across,n,dir);m.quaternion.setFromRotationMatrix(basis);world.add(m);const k=new THREE.Mesh(new THREE.SphereGeometry(.0009,8,6),m.material);k.position.copy(p).addScaledVector(across,len/2).addScaledVector(n,.0004);world.add(k);return m}
@@ -362,7 +395,7 @@ function physTick(dt){if(P.arrest){arrestTick(dt);return}
  P.temp-=dt*(P.open?.00055:.00022)*(P.warm?.25:1);
  if(pl<.7&&P.stim>.25&&simT-P.moveT>25){P.moveT=simT;err('Il paziente reagisce allo stimolo: piano troppo leggero. Approfondisci (gas) o dai analgesia.');P.stim+=.2}
  P.hypox=Math.max(0,(P.hypox||0)+(P.spo2<82?dt*(82-P.spo2)/18:-dt*.5));P.low.map=P.map<32?P.low.map+dt:0;
- if(P.low.map>45)arrest('ipotensione grave');else if(P.hypox>90)arrest('ipossia');else if(lossF>.48)arrest('emorragia');else if(P.fe/MAC()>3)arrest('sovradosaggio di anestetico')
+ if(P.low.map>45)arrest('ipotensione grave');else if(bleeds.some(b=>b.on&&b.inj&&b.inj.fatal&&simT-b.t0>70))arrest('emorragia massiva dal cuore');else if(P.hypox>90)arrest('ipossia');else if(lossF>.48)arrest('emorragia');else if(P.fe/MAC()>3)arrest('sovradosaggio di anestetico')
  P.min.map=Math.min(P.min.map,P.map);P.min.spo2=Math.min(P.min.spo2,P.spo2);P.min.temp=Math.min(P.min.temp,P.temp);P.max.et=Math.max(P.max.et,P.etco2)}
 
 /* bleeding / drops tick */
@@ -382,12 +415,12 @@ function ecgV(t){if(P.arrest)return (P.vf?Math.sin(t*38)*.25+Math.sin(t*23)*.15+
  return .12*g(b,-.15,.025)+.12*g(a,-.15,.025)*0-.12*g(a,.0,.008)+1*g(a,.02,.009)-.28*g(a,.042,.009)+.26*g(a,.24,.05)}
 function plethV(t){if(P.arrest)return P.cpr?.05+.14*Math.max(0,Math.sin(t*Math.PI*1.85)):.05;const a=t-lastBeat-.16;if(a<0)return .05;const k=clamp(P.map/90,.15,1.2)*(lastPVC?.45:1);return .05+k*(a<.1?sm(a/.1):(Math.exp(-(a-.1)*5.2)*.95+.12*g(a,.28,.03)))}
 function capV(t){if(P.rr<1)return 0;const per=60/P.rr,ph=(t%per)/per;const exp=ph>.38,p=exp?ph-.38:0;return exp?P.etco2/60*(p<.06?sm(p/.06):1)*(1+.08*p):Math.max(0,P.etco2/60*(1-sm(clamp(ph/.04,0,1))))*(ph<.04?1:0)}
-function monTick(rdt){if(!wctx)return;
- if(!P.arrest&&simT>=nextBeat){lastBeat=nextBeat;const pvcP=(P.manip*.18+(P.map<45?.08:0)+.12*P.adr+(P.hypox>30?.1:0))*(P.lido>.3?.2:1);lastPVC=Math.random()<pvcP;if(lastPVC)log('Battito prematuro ventricolare');nextBeat=lastBeat+(60/Math.max(20,P.hr))*(lastPVC?.75:1)*(1+(Math.random()-.5)*.04);beep();spurt();pulseHeart=1}
- const px=rdt*(ww/6.5)*Math.min(speed,1.5);const rows=[[ecgV,'#3dff7a',.3,.18],[plethV,'#3fd4ff',.6,.14],[capV,'#ffe14d',.92,.15]],x0=wx,x1=wx+px;
- wctx.fillStyle='#000';wctx.fillRect(x0+1,0,Math.max(10,px+8),wh);
- rows.forEach(([fn,c,base,amp],i)=>{const y=wh*base-fn(simT)*wh*amp;wctx.strokeStyle=c;wctx.lineWidth=1.6;wctx.beginPath();wctx.moveTo(x0,last[i]??y);wctx.lineTo(x1,y);wctx.stroke();last[i]=y});
- wx=x1;if(wx>ww){wx=0;last=[null,null,null]}}
+let sT=0;
+function beat(){lastBeat=nextBeat;const pvcP=(P.manip*.18+(P.map<45?.08:0)+.12*P.adr+(P.hypox>30?.1:0))*(P.lido>.3?.2:1);lastPVC=Math.random()<pvcP;if(lastPVC)log('Battito prematuro ventricolare');nextBeat=lastBeat+(60/Math.max(20,P.hr))*(lastPVC?.75:1)*(1+(Math.random()-.5)*.04);beep();spurt();pulseHeart=1}
+function monTick(){if(!wctx)return;if(sT>simT||simT-sT>1)sT=simT-.02;const pps=(ww/6.5)*Math.min(speed,1.5)/speed,dS=1/300,rows=[[ecgV,'#3dff7a',.3,.18],[plethV,'#3fd4ff',.6,.14],[capV,'#ffe14d',.92,.15]];
+ while(sT<simT){sT+=dS;if(!P.arrest&&sT>=nextBeat)beat();const x0=wx,x1=wx+pps*dS;wctx.fillStyle='#000';wctx.fillRect(x0+1,0,10,wh);
+  rows.forEach(([fn,c,base,amp],i)=>{const y=wh*base-fn(sT)*wh*amp;wctx.strokeStyle=c;wctx.lineWidth=1.6;wctx.beginPath();wctx.moveTo(x0,last[i]??y);wctx.lineTo(x1,y);wctx.stroke();last[i]=y});
+  wx=x1;if(wx>ww){wx=0;last=[null,null,null]}}}
 let AC=null,audioOn=true,alarmT=0;
 function beep(){if(!AC||!audioOn||P.arrest)return;const f=320+clamp(P.spo2-60,0,40)*14,o=AC.createOscillator(),gn=AC.createGain();o.type='sine';o.frequency.value=f;gn.gain.setValueAtTime(0,AC.currentTime);gn.gain.linearRampToValueAtTime(.07,AC.currentTime+.005);gn.gain.exponentialRampToValueAtTime(.0001,AC.currentTime+.11);o.connect(gn).connect(AC.destination);o.start();o.stop(AC.currentTime+.12)}
 function alarmSnd(hi){if(!AC||!audioOn)return;const pat=hi?[0,.18,.36,.7,.88]:[0,.25];pat.forEach(d=>{const o=AC.createOscillator(),gn=AC.createGain();o.type='square';o.frequency.value=hi?960:700;const t=AC.currentTime+d;gn.gain.setValueAtTime(0,t);gn.gain.linearRampToValueAtTime(.035,t+.01);gn.gain.setValueAtTime(.035,t+.12);gn.gain.linearRampToValueAtTime(0,t+.14);o.connect(gn).connect(AC.destination);o.start(t);o.stop(t+.16)})}
@@ -508,7 +541,7 @@ const CASES={
  liv:{name:'Massa epatica: lobectomia',sp:'cane',kg:24,desc:'Cane, 24 kg. Massa sul lobo laterale sinistro del fegato, paziente stabile.',tag:'Laparotomia craniale',
   cam:[V(.0,.36,.25),V(0,-.035,-.03)],
   build(){const H=skinH(.03,.26,.24);O.skin=buildSkin(.44,.4,H);world.add(O.skin);reg(O.skin,'skin');drapes([.1,.16],H);
-   dish(.15,.085,.19,-.012,0xb05a50,0x8a3a33);O.floorY=-.08;intestines(5,[-.1,.08,-.075,-.055,.05,.15],5).forEach(m=>m.userData.part='bowel');
+   dish(.15,.085,.19,-.012,0xb05a50,0x8a3a33);O.floorY=-.08;makePool({vol:0,y0:-.072,k:.00095,rx:.15,rz:.19,dishC:-.012,dishR:.085});intestines(5,[-.1,.08,-.075,-.055,.05,.15],5).forEach(m=>m.userData.part='bowel');
    const dia=new THREE.Mesh(blob({r:[.15,.06,.03],seed:12,col:(c,t)=>mixc(c,0xb4615a,0x9b4a44,t)}),tissue('muscle'));dia.position.set(0,-.05,-.17);world.add(dia);
    const lobe=(x,z,ry,sx,sz,seed)=>{const m=new THREE.Mesh(blob({r:[sx,.012,sz],seed,amp:.06,cf:5,warp:(a,b,c)=>[a,b+.01*Math.cos(c*15),c],col:(c,t)=>mixc(c,0x5a1a12,0x3c0f0a,t)}),tissue('liver',{r:.24,cc:1,bs:.8}));m.position.set(x,-.04,z);m.rotation.y=ry;m.castShadow=m.receiveShadow=true;world.add(m);return m};
    O.lobes=[lobe(-.036,-.045,.25,.032,.055,21),lobe(-.03,-.1,.1,.03,.045,22)];O.lobes.forEach(l=>l.userData.part='liver');
@@ -536,7 +569,7 @@ const CASES={
  hrt:{name:'Massa all\'atrio destro: auricolectomia',sp:'cane',kg:32,desc:'Cane, 32 kg. Emangiosarcoma dell\'auricola destra. Toracotomia al 5° spazio intercostale destro.',tag:'Toracotomia · aritmie',loss:250,
   cam:[V(.02,.4,.15),V(0,-.04,0)],
   build(){const H=(x,z)=>.03*Math.pow(Math.max(0,1-(x/.27)**2-(z/.24)**2),.6)+.0025*Math.sin(z*90)*Math.max(0,1-(x/.2)**2)+.0012*(fbm3(x*40,0,z*40,5)-.5);
-   O.skin=buildSkin(.44,.4,H);world.add(O.skin);reg(O.skin,'skin');drapes([.16,.1],H);dish(.16,.09,.14,-.014,0xb4686a,0x9c4e52);O.floorY=-.09;
+   O.skin=buildSkin(.44,.4,H);world.add(O.skin);reg(O.skin,'skin');drapes([.16,.1],H);dish(.16,.09,.14,-.014,0xb4686a,0x9c4e52);makePool({vol:0,y0:-.095,k:.0011,rx:.16,rz:.14,dishC:-.014,dishR:.09});O.floorY=-.09;
    const lung=(x,z,r,seed)=>{const m=new THREE.Mesh(blob({r,seed,amp:.06,cf:6,col:(c,t)=>mixc(c,0xe8a3a3,0xc97b80,t)}),tissue('lung',{r:.45,cc:.5,sheen:.5}));m.position.set(x,-.04,z);m.castShadow=m.receiveShadow=true;world.add(m);return m};
    O.lungs=[lung(-.04,-.075,[.07,.02,.04],31),lung(-.02,.0,[.05,.018,.035],32),lung(-.03,.08,[.08,.022,.045],33)];O.lungM=O.lungs[1];O.lungs.forEach(l=>l.userData.part='lung');reg(O.lungM,'lung');
    const hg=new THREE.Group();const heart=new THREE.Mesh(blob({r:[.045,.04,.055],seed:41,amp:.05,cf:5,col:(c,t,v)=>{mixc(c,0x7a1c1f,0x5c1215,t);const gr=Math.abs(v.x*.8+v.z*.6);if(gr<.07||v.y>.8)c.lerp(C2.set(0xe0bf72),.75)}}),tissue('muscle',{r:.3,cc:1}));heart.castShadow=true;heart.userData.part='heart';hg.add(heart);
@@ -618,7 +651,7 @@ function sealAt(v,pt){const cv=v.userData.curve;let bt=0,bd=9;for(let i=0;i<=60;
  v.userData.sealed=true;v.userData.hazard=false;smoke(p);sizzle();for(const b of bleeds)if(b.vessel===v){b.on=false}log(`Sigillata ${v.userData.label}`)}
 
 /* ================= STEP ENGINE ================= */
-let stroke=null,holding=null;
+let stroke=null,holding=null,cutDrag=null;
 function cur(){return steps[SI]}
 function startStep(){const s=cur();if(!s){finish(false);return}s.prog=0;s.cov=null;s.hits=[];
  if(s.enter)s.enter();
@@ -651,7 +684,7 @@ function arrestTick(dt){P.arrT+=dt;const cpr=P.cpr;P.hr=0;P.map+=((cpr?28:0)-P.m
  if(P.arrT>360){err('Rianimazione non riuscita: il paziente è deceduto.');finish(true)}}
 function defib(){if(!P.arrest){err('Scarica su un paziente con polso: provoca fibrillazione ventricolare.');arrest('scarica inappropriata');P.vf=true;return 'Defibrillazione inappropriata'}
  if(!P.vf){err('Asistolia: il ritmo non è defibrillabile, la scarica è inutile.');return 'Scarica su asistolia'}const x=Math.random();if(x<.3&&P.cprT>30){rosc();return 'Scarica 4 J/kg: ROSC'}if(x<.7){P.vf=false;return 'Scarica 4 J/kg: ora asistolia, continua RCP e adrenalina'}return 'Scarica 4 J/kg: persiste la fibrillazione'}
-const INJ={heart:['cuore',550,1,'Hai lacerato il cuore! Emorragia massiva: clampa subito (Satinsky o pinza emostatica), poi sutura.'],auricle:['atrio destro',250,1,'Lacerazione dell\'atrio: clampa con il Satinsky e sutura.'],
+const INJ={heart:['cuore',900,1,'Hai lacerato il cuore! Emorragia massiva: clampa subito (Satinsky o pinza emostatica), poi sutura.'],auricle:['atrio destro',250,1,'Lacerazione dell\'atrio: clampa con il Satinsky e sutura.'],
  liver:['fegato',60,0,'Lesione del fegato: sanguina. Tampona con la garza o clampa, poi sutura.'],livermass:['fegato',60,0,'Lesione del fegato: sanguina. Tampona e sutura.'],spleen:['milza',50,0,'Lesione della milza: sanguina. Tampona con la garza.'],
  lung:['polmone',20,0,'Lesione polmonare: perde aria e sangue, la saturazione cala. Sutura il polmone.'],bowel:['intestino',4,0,'Perforazione intestinale: contaminazione dell\'addome, rischio di peritonite. Sutura la breccia.'],
  tongue:['lingua',10,0,'Hai tagliato la lingua: sanguina. Coagula o sutura.'],floor:['pavimento della bocca',5,0,'Incisione fuori dal margine previsto.'],pericardium:['pericardio',3,0,'Incisione del pericardio fuori traccia.'],mass:['massa',12,0,'Hai inciso dentro la massa: rischio di disseminare cellule tumorali.'],skin:['cute',.8,0,'Hai inciso la cute fuori dalla linea prevista.']};
@@ -676,31 +709,38 @@ function onDown(e){if(!running||paused)return;if(e.button!==0)return;if(tool==='
   ib.on=false;const k=new THREE.Mesh(new THREE.TorusGeometry(CASE.near?.003:.007,.0012,8,20,Math.PI),steelMat());k.position.copy(ib.p);world.add(k);ib.clampM=k;log(`Lesione (${ib.inj.n}) clampata`);toast('Sanguinamento controllato. Ora sutura con il portaaghi.');return}
  const hem=bleeds.find(b=>b.on&&b.hem&&!b.inj&&scrDist(b.p,e)<30);if(hem&&tool==='kelly'){hem.on=false;const k=new THREE.Mesh(new THREE.TorusGeometry(.006,.0012,8,20,Math.PI),steelMat());k.position.copy(hem.p);world.add(k);hem.clampM=k;log('Vaso emorragico clampato');toast('Emorragia controllata. Ora sigilla il vaso.');return}
  const hem2=bleeds.find(b=>!b.on&&b.hem&&b.vessel&&b.clampM&&scrDist(b.p,e)<30);if(hem2&&tool==='ligasure'){const hem=hem2;hem.clampM.removeFromParent();hem.clampM=null;sealAt(hem.vessel,hem.p);return}
+ if(tool==='aspira'&&O.pool&&h.object===O.pool&&s.t!=='hold'){holding={free:true,e};return}
+ if(CUT.includes(tool))cutDrag={last:h.point.clone()};
  hazardCheck(h);
  if(s.t==='path'){if(!isTarget(s,h)&&s.target()!==null){const h2=pick(e,tgMeshes(s));if(h2)h=h2}const a=allow(s,tool);if(!a.ok){if(!CUT.includes(tool)&&isTarget(s,h))nothing();return}if(!isTarget(s,h)){if(hints)toast('Inizia il gesto sul bersaglio evidenziato.','w');return}useAlt(s,a);stroke={s};addPt(s,h);return}
  if(s.t==='hold'){const a=allow(s,tool);if(!a.ok){if(isTarget(s,h)&&!CUT.includes(tool))nothing();return}if(isTarget(s,h)){useAlt(s,a);holding={s,e,k:tool==='aspira'?1:.25}}}
  if(s.t==='click'){if(!isTarget(s,h)){const tm=[];(s.target()||[]).forEach(o=>o.traverse(m=>{if(m.isMesh)tm.push(m)}));const h2=pick(e,tm);if(!h2)return;h=h2;hazardCheck(h)}const a=allow(s,tool);if(!a.ok){if(!CUT.includes(tool))nothing();return}const r=s.act(h,s);if(r!==false)useAlt(s,a,h);if(r===false)return;P.stim+=s.stim||0;if(r!=='async')next();else{setHL([]);s.busy=true}}
  if(s.t==='multi'){if(!isTarget(s,h))return;{const a=allow(s,tool);if(!a.ok){if(!CUT.includes(tool))nothing();return}useAlt(s,a)}if(s.act(h,s)){s.left=s.items().filter(v=>!v.userData.sealed).length;const n=s.items().length;s.prog=1-s.left/n;showStep();setHL(s.items().filter(v=>!v.userData.sealed));if(!s.left){s.done&&s.done();next()}}}
  if(s.t==='spots'){const rc=renderer.domElement.getBoundingClientRect(),sd=b=>{const q=b.p.clone().project(camera);return Math.hypot(rc.left+(q.x+1)/2*rc.width-e.clientX,rc.top+(1-q.y)/2*rc.height-e.clientY)};const sp=s.list.filter(b=>b.on&&sd(b)<30).sort((a,b)=>sd(a)-sd(b))[0];if(!sp)return;if(!allow(s,tool).ok){nothing();return}sp.on=false;if(tool==='elettro'){smoke(sp.p);sizzle()}s.left--;s.prog=1-s.left/s.list.length;showStep();if(!s.left)next()}}
-function addPt(s,h){const q={p:h.point.clone(),n:h.wn};s.hits.push(q);addCutMark(q.p,q.n,CASE.near?.0005:.0011);if(s.check)s.check(h);
+function addPt(s,h){const q={p:h.point.clone(),n:h.wn};const pv=s.hits[s.hits.length-1];s.hits.push(q);if(CUT.includes(tool)){if(pv)seg(segS,pv.p,q.p,q.n);else addCutMark(q.p,q.n,CASE.near?.0005:.0011)}if(s.check)s.check(h);
  const tol=CASE.near?.0035:.011;const dd=(a,b)=>s.flat?Math.hypot(a.x-b.x,a.z-b.z):a.distanceTo(b);s.guidePts.forEach((g,i)=>{if(dd(g.p,q.p)<tol){if(!s.cov[i]||dd(s.cov[i].p,g.p)>dd(q.p,g.p))s.cov[i]=q}});
  if(CUT.includes(tool)&&s.target()!==null&&!s.offW){const md=Math.min(...s.guidePts.map(g=>dd(g.p,q.p)));if(md>tol*3.2){s.offW=true;addBleed(q.p,CASE.near?.6:1.5,{n:q.n}).toPool=false;err('Taglio fuori dalla linea: hai inciso tessuto sano.')}}
  s.prog=s.cov.filter(Boolean).length/s.cov.length;$('stP').style.width=Math.round(s.prog*100)+'%';P.stim=Math.max(P.stim,(s.stim||.3)*.8)}
-function onMove(e){if(stroke){const s=stroke.s;let h=pick(e);if(h)hazardCheck(h);if((!h||!isTarget(s,h))&&s.target()!==null)h=pick(e,tgMeshes(s));if(!h||!isTarget(s,h))return;const l=s.hits[s.hits.length-1];if(l&&l.p.distanceTo(h.point)<(CASE.near?.0007:.002))return;addPt(s,h)}if(holding)holding.e=e}
-function onUp(){if(stroke){const s=stroke.s;stroke=null;if(s.prog>=s.need){s.wpts=s.guidePts.map((g,i)=>s.cov[i]?{p:s.cov[i].p.clone().lerp(g.p,.35),n:g.n}:g);cutMesh.count=0;s.finish&&s.finish(s);next()}else if(s.prog>.05&&hints)toast(`Incisione incompleta (${Math.round(s.prog*100)}%): continua lungo la linea.`,'w')}holding=null}
+function onMove(e){if(cutDrag&&!stroke){const h=pick(e);if(h&&h.point.distanceTo(cutDrag.last)>(CASE.near?.0006:.0015)){seg(segF,cutDrag.last,h.point,h.wn);hazardCheck(h);cutDrag.last=h.point.clone()}}if(stroke){const s=stroke.s;let h=pick(e);if(h)hazardCheck(h);if((!h||!isTarget(s,h))&&s.target()!==null)h=pick(e,tgMeshes(s));if(!h||!isTarget(s,h))return;const l=s.hits[s.hits.length-1];if(l&&l.p.distanceTo(h.point)<(CASE.near?.0007:.002))return;addPt(s,h)}if(holding)holding.e=e}
+function userPath(s){const G=s.guidePts,tol=CASE.near?.0035:.011,dd=(a,b)=>s.flat?Math.hypot(a.x-b.x,a.z-b.z):a.distanceTo(b),bk=G.map(()=>[]);
+ for(const q of s.hits){let bi=-1,bd=9;G.forEach((g,i)=>{const d=dd(g.p,q.p);if(d<bd){bd=d;bi=i}});if(bd<tol*2)bk[bi].push(q)}
+ const out=G.map((g,i)=>{const b=bk[i];if(!b.length)return null;const p=V();b.forEach(q=>p.add(q.p));p.multiplyScalar(1/b.length);return {p,n:g.n}});
+ for(let i=0;i<out.length;i++)if(!out[i]){const a=i-1;let b=i+1;while(b<out.length&&!out[b])b++;const A=a>=0?out[a]:null,B=b<out.length?out[b]:null;out[i]=A&&B?{p:A.p.clone().lerp(B.p,(i-a)/(b-a)),n:G[i].n}:{p:G[i].p.clone(),n:G[i].n}}
+ return out.map((q,i)=>i==0||i==out.length-1?q:{p:out[i-1].p.clone().add(q.p).add(out[i+1].p).multiplyScalar(1/3),n:q.n})}
+function onUp(){cutDrag=null;if(stroke){const s=stroke.s;stroke=null;if(s.prog>=s.need){s.wpts=userPath(s);segS.count=0;cutMesh.count=0;s.finish&&s.finish(s);next()}else if(s.prog>.05&&hints)toast(`Incisione incompleta (${Math.round(s.prog*100)}%): continua lungo la linea.`,'w')}holding=null}
 renderer.domElement.addEventListener('pointerdown',onDown);addEventListener('pointermove',onMove);addEventListener('pointerup',onUp);addEventListener('pointercancel',onUp);
 
 /* ================= FLOW ================= */
 let caseSel='emo';
 $('cases').innerHTML=Object.entries(CASES).map(([k,c])=>`<button class="cs${k===caseSel?' on':''}" data-c="${k}" type="button"><em>${c.tag}</em><b>${c.name}</b><span>${c.desc}</span></button>`).join('');
 $('cases').onclick=e=>{const b=e.target.closest('.cs');if(!b)return;caseSel=b.dataset.c;for(const x of $('cases').children)x.classList.toggle('on',x===b)};
-function clearWorld(){scene.remove(world);world.traverse(o=>{if(o.geometry)o.geometry.dispose()});world=new THREE.Group();scene.add(world);interact.length=0;O={};bleeds=[];drops.length=0;cutMesh.count=0;guideMesh.count=0;anims.length=0;cavLight.intensity=0;hl=[];
+function clearWorld(){segS.count=segF.count=0;scene.remove(world);world.traverse(o=>{if(o.geometry)o.geometry.dispose()});world=new THREE.Group();scene.add(world);interact.length=0;O={};bleeds=[];drops.length=0;cutMesh.count=0;guideMesh.count=0;anims.length=0;cavLight.intensity=0;hl=[];
  for(const s of smokes)s.s.removeFromParent();smokes.length=0;controls.minDistance=.12;controls.maxDistance=1.2}
 function startCase(k){clearWorld();CASE=CASES[k];simT=0;errors=[];helpUsed=0;ended=false;$('log').innerHTML='';
  initPhys(CASE);CASE.build();{const IS=new Set(interact);world.traverse(m=>{if(m.isMesh&&!IS.has(m)){if(!m.userData.part)m.userData.part='tessuto';interact.push(m)}})}if(O.skin)skinHoles();camera.position.copy(CASE.cam[0]);controls.target.copy(CASE.cam[1]);camera.near=CASE.near?.002:.005;camera.updateProjectionMatrix();controls.update();
  lamp.target.position.copy(CASE.cam[1]);lamp2.target.position.copy(CASE.cam[1]);
  $('caseName').textContent=CASE.name;$('patient').textContent=`${CASE.sp==='cane'?'Cane':'Gatto'} · ${fmt(CASE.kg,CASE.kg%1?1:0)} kg`;
- steps=CASE.steps();SI=0;nextBeat=0;lastBeat=-9;startStep();running=true;paused=false;$('pauseB').textContent='Pausa';setTool('mano');log(`Inizio: ${CASE.name}`);uiTick()}
+ steps=CASE.steps();SI=0;nextBeat=0;lastBeat=-9;sT=0;startStep();running=true;paused=false;$('pauseB').textContent='Pausa';setTool('mano');log(`Inizio: ${CASE.name}`);uiTick()}
 $('goB').onclick=()=>{hints=$('optHint').checked;audioOn=$('optAud').checked;try{AC=AC||new (window.AudioContext||window.webkitAudioContext)();AC.resume()}catch(e){}
  hintUI();audUI();$('menu').hidden=true;startCase(caseSel)};
 $('menuB').onclick=()=>{paused=true;$('menu').hidden=false};
@@ -727,16 +767,17 @@ let lastT=performance.now(),acc=0,uiAcc=0,alAcc=0;
 function frame(now){requestAnimationFrame(frame);const rdt=Math.min(.05,(now-lastT)/1000);lastT=now;
  for(let i=anims.length-1;i>=0;i--){const a=anims[i],t=clamp((now-a.t0)/a.dur,0,1);a.fn(t);if(t>=1){anims.splice(i,1);a.done&&a.done()}}
  if(running&&!paused){const dt=rdt*speed;simT+=dt;acc+=dt;while(acc>=.1){physTick(.1);acc-=.1}bleedTick(dt,rdt);
-  if(holding){const s=holding.s,h=pick(holding.e,[O.pool]);if(h&&s.tick(Math.max(rdt,dt)*(holding.k||1),s)){holding=null;next()}else{$('stP').style.width=Math.round(s.prog*100)+'%'}if(Math.random()<.3&&h)spawnDrop(h.point,V((Math.random()-.5)*.02,.05,(Math.random()-.5)*.02),.0008)}
-  monTick(rdt);uiAcc+=rdt;if(uiAcc>.5){uiAcc=0;uiTick()}alAcc+=rdt;if(alAcc>3){alAcc=0;if(alarmList.length)alarmSnd(alarmList.some(a=>a[1]>1))}}
- dropsTick(rdt);
+  if(holding&&holding.free){const h=pick(holding.e,[O.pool]);if(h){O.poolVol=Math.max(0,O.poolVol-55*Math.max(rdt,dt));updatePool();if(Math.random()<.3)spawnDrop(h.point,V(0,.05,0),.0008)}}
+  else if(holding){const s=holding.s,h=pick(holding.e,[O.pool]);if(h&&s.tick(Math.max(rdt,dt)*(holding.k||1),s)){holding=null;next()}else{$('stP').style.width=Math.round(s.prog*100)+'%'}if(Math.random()<.3&&h)spawnDrop(h.point,V((Math.random()-.5)*.02,.05,(Math.random()-.5)*.02),.0008)}
+  monTick();uiAcc+=rdt;if(uiAcc>.5){uiAcc=0;uiTick()}alAcc+=rdt;if(alAcc>3){alAcc=0;if(alarmList.length)alarmSnd(alarmList.some(a=>a[1]>1))}}
+ dropsTick(rdt);updTool();
  for(let i=smokes.length-1;i>=0;i--){const s=smokes[i];s.life+=rdt;s.s.position.addScaledVector(s.v,rdt);s.s.scale.setScalar(.006+s.life*.03);s.s.material.opacity=.6*(1-s.life/1.6);if(s.life>1.6){s.s.removeFromParent();smokes.splice(i,1)}}
  if(O.heart){pulseHeart*=Math.exp(-rdt*7);const k=1+.035*pulseHeart;O.heart.scale.set(k,k,k)}
  if(O.lungs&&P.rr>0){const ph=(simT*P.rr/60)%1,a=P.thorax&&P.vent!=='ippv'?.15:1;const b=1+.06*a*Math.sin(Math.PI*clamp(ph/.4,0,1));O.lungs.forEach(l=>{if(l!==O.lungM||!l.userData.moved)l.scale.y=b})}
  const pul=.18+.17*Math.sin(now/260);for(const o of hl)o.traverse(m=>{if(m.isMesh&&m.material.emissive)m.material.emissive.setRGB(pul*.05,pul*.3,pul*.27)});
  controls.update();renderer.render(scene,camera)}
 resize();requestAnimationFrame(frame);
-if(location.hash==='#debug')window.__d={cur,O:()=>O,P,SI:()=>SI,setTool,scr:v=>{const p=v.clone().project(camera),r=renderer.domElement.getBoundingClientRect();return [r.left+(p.x+1)/2*r.width,r.top+(1-p.y)/2*r.height]},wp:o=>o.getWorldPosition(new THREE.Vector3()),speed:x=>speed=x,tick:n=>{for(let i=0;i<n;i++){physTick(.1);simT+=.1}},drug:id=>{const d=DRUGS.find(x=>x[0]===id);log(d[2]())},pk:(x,y)=>{const h=pick({clientX:x,clientY:y});return h?h.object.userData.part+' '+h.point.toArray().map(v=>v.toFixed(3)).join(','):'none'}};
+if(location.hash==='#debug')window.__d={cur,O:()=>O,P,SI:()=>SI,setTool,scr:v=>{const p=v.clone().project(camera),r=renderer.domElement.getBoundingClientRect();return [r.left+(p.x+1)/2*r.width,r.top+(1-p.y)/2*r.height]},wp:o=>o.getWorldPosition(new THREE.Vector3()),speed:x=>speed=x,tick:n=>{for(let i=0;i<n;i++){physTick(.1);bleedTick(.1,.016);simT+=.1}},hb:()=>{const b=addBleed(O.heart.getWorldPosition(V()),900,{art:true});b.inj={n:'cuore',fatal:true,rate:900};b.hem=true},pool:()=>O.poolVol,gm:()=>[guideMesh.count,guideMesh.visible,hints],drug:id=>{const d=DRUGS.find(x=>x[0]===id);log(d[2]())},pk:(x,y)=>{const h=pick({clientX:x,clientY:y});return h?h.object.userData.part+' '+h.point.toArray().map(v=>v.toFixed(3)).join(','):'none'}};
 }
 </script>
 </body>

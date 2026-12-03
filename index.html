@@ -570,7 +570,7 @@ const CASES={
    {t:'path',title:'Sutura il moncone sopra il clamp',how:'Con il portaaghi ripassa lungo il moncone: sutura continua a materassaio, poi sopraggitto.',why:'Due strati di sutura prima di togliere il clamp.',tools:['porta'],target:()=>[O.clamp.children[0],O.clamp.children[1],O.heart.children[0]],need:.75,stim:.3,
     guide:()=>{const c=O.clamp.position,a=[];for(let i=0;i<12;i++){const t=i/11;a.push({p:V(c.x+lerp(-.018,.018,t),c.y+.006,c.z+.002),n:V(0,1,0)})}return a},
     finish:(s)=>{for(let i=1;i<s.guidePts.length-1;i+=2){const q=s.guidePts[i].p;stitch(q,V(0,1,0),V(1,0,0),.005)}}},
-   {t:'click',title:'Rilascia il clamp',how:'Clicca sul clamp con il Satinsky per aprirlo lentamente.',why:'Rilascio graduale: controlla che la sutura tenga.',tools:['satinsky'],target:()=>[O.clamp],
+   {t:'click',alt:{kelly:'',adson:''},title:'Rilascia il clamp',how:'Clicca sul clamp con il Satinsky per aprirlo lentamente.',why:'Rilascio graduale: controlla che la sutura tenga.',tools:['satinsky'],target:()=>[O.clamp],
     act:()=>{fadeOut(O.clamp,900,.05,()=>{P.manip=.1;next()});return 'async'}},
    closeStep({title:'Chiudi il torace',how:'Portaaghi lungo l\'incisione: suture pericostali, muscoli e cute. Il drenaggio toracico è posizionato.',why:'Dopo la chiusura si evacua l\'aria residua dal drenaggio.'})]},
 
@@ -627,8 +627,16 @@ function startStep(){const s=cur();if(!s){finish(false);return}s.prog=0;s.cov=nu
  if(s.t==='multi')s.left=s.items().filter(v=>!v.userData.sealed).length;
  setHL(s.t==='spots'?[]:s.t==='multi'?s.items():s.target?(s.target()||[]):[]);showStep()}
 function showStep(){const s=cur();if(!s)return;$('stepc').hidden=false;$('stN').textContent=`Fase ${SI+1} di ${steps.length}`;$('stT').textContent=s.title;
- const tl=s.tools.map(t=>TN[t]).join(' o ');$('stH').textContent=hints||s.help?`${s.how} (${tl})`:'Consigli disattivati: scegli tu strumento e punto. Usa “Aiuto su questa fase” se ti blocchi.';$('stW').textContent=hints||s.help?s.why:'';$('stP').style.width=Math.round((s.prog||0)*100)+'%'}
+ const tl=s.tools.map(t=>TN[t]).join(' o ');$('stH').textContent=hints||s.help?`${s.how} (consigliato: ${tl})`:'Consigli disattivati: scegli tu strumento e punto. Usa “Aiuto su questa fase” se ti blocchi.';$('stW').textContent=hints||s.help?s.why:'';$('stP').style.width=Math.round((s.prog||0)*100)+'%'}
 function next(){const s=cur();if(!s)return;guideMesh.count=0;setHL([]);log(`✓ ${s.title}`);SI++;if(SI>=steps.length){setTimeout(()=>finish(false),900);$('stP').style.width='100%';return}startStep()}
+const E={exp:'Esposizione senza divaricatore: campo stretto e lembi traumatizzati.',grab:'Hai afferrato un organo delicato con una pinza: rischio di lacerazione.',lig:'Hai lasciato una pinza al posto della legatura: tenuta non sicura.',sat:'Pinza emostatica al posto del Satinsky: tenuta non sicura sull\'atrio.',el:'Elettrobisturi su un vaso di questo calibro: tenuta non sicura.',kv:'Hai solo clampato il vaso, senza sigillarlo.',cut:'Strumento da taglio non ideale per questo tessuto.'};
+const ALT={divar:{adson:'exp',kelly:'exp',garza:'exp'},garza:{adson:'grab',kelly:'grab'},adson:{kelly:'',garza:''},porta:{ligasure:'',kelly:'lig'},satinsky:{kelly:'sat',adson:''},ligasure:{porta:'',elettro:'el',kelly:'kv'},aspira:{garza:''}};
+function allow(s,t){if(s.tools.includes(t))return {ok:true};if(s.alt&&t in s.alt)return {ok:true,m:s.alt[t]?E[s.alt[t]]||s.alt[t]:''};
+ if(s.t==='path'&&CUT.some(c=>s.tools.includes(c)))return CUT.includes(t)?{ok:true,m:E.cut}:{ok:false};
+ if(s.t==='spots')return {ok:['garza','elettro','porta','kelly'].includes(t)};
+ const a=ALT[s.tools[0]];if(a&&t in a)return {ok:true,m:a[t]?E[a[t]]:''};return {ok:false}}
+function useAlt(s,a,h){if(!a.m||s.altW)return;s.altW=true;err(a.m);if(a.m===E.grab&&h){const b=addBleed(h.point,6,{n:h.wn});b.inj={n:'organo afferrato',rate:6};b.hem=true;if(h.object.userData.part==='lung')P.airleak=(P.airleak||0)+.08}}
+function nothing(){toast('Con questo strumento qui non succede nulla.','w')}
 function wrongTool(s){const tl=s.tools.map(t=>TN[t]).join(' o ');err(hints?`Strumento non adatto: qui serve ${tl}.`:'Strumento non adatto in questa fase.')}
 function tgMeshes(s){const tm=[];const t=s.t==='multi'?s.items():s.target?s.target():[];(t||[]).forEach(o=>o.traverse(m=>{if(m.isMesh)tm.push(m)}));return tm}
 function isTarget(s,h){if(!h)return false;const tg=s.t==='multi'?s.items():s.target?s.target():[];if(tg===null)return true;let o=h.object;while(o){if(tg.includes(o))return true;o=o.parent}return false}
@@ -649,7 +657,7 @@ const INJ={heart:['cuore',550,1,'Hai lacerato il cuore! Emorragia massiva: clamp
  tongue:['lingua',10,0,'Hai tagliato la lingua: sanguina. Coagula o sutura.'],floor:['pavimento della bocca',5,0,'Incisione fuori dal margine previsto.'],pericardium:['pericardio',3,0,'Incisione del pericardio fuori traccia.'],mass:['massa',12,0,'Hai inciso dentro la massa: rischio di disseminare cellule tumorali.'],skin:['cute',.8,0,'Hai inciso la cute fuori dalla linea prevista.']};
 function scrDist(p,e){const rc=renderer.domElement.getBoundingClientRect(),q=p.clone().project(camera);return Math.hypot(rc.left+(q.x+1)/2*rc.width-e.clientX,rc.top+(1-q.y)/2*rc.height-e.clientY)}
 function hazardCheck(h){if(h&&CUT.includes(tool)){const part=h.object.userData.part,ij=INJ[part],s=cur();const o0=h.object.userData.root||h.object;
-  const legit=s&&s.tools.includes(tool)&&(s.t==='spots'||(s.t==='path'&&isTarget(s,h)));if(ij&&!(o0.userData.hazard)&&!legit){const o=h.object,list=o.userData.inj||(o.userData.inj=[]),md=CASE.near?.004:.012;
+  const legit=s&&allow(s,tool).ok&&(s.t==='spots'||(s.t==='path'&&isTarget(s,h)));if(ij&&!(o0.userData.hazard)&&!legit){const o=h.object,list=o.userData.inj||(o.userData.inj=[]),md=CASE.near?.004:.012;
    if(list.length<4&&!list.some(p=>p.distanceTo(h.point)<md)){list.push(h.point.clone());const b=addBleed(h.point,ij[1],{art:ij[1]>100,n:h.wn});b.inj={n:ij[0],fatal:!!ij[2],air:part==='lung',rate:ij[1]};b.hem=true;
     if(part==='lung')P.airleak=(P.airleak||0)+.12;if(part==='bowel')P.contam=true;P.stim+=.3;err(ij[3])}return}}
  hazardCheck0(h)}
@@ -669,11 +677,11 @@ function onDown(e){if(!running||paused)return;if(e.button!==0)return;if(tool==='
  const hem=bleeds.find(b=>b.on&&b.hem&&!b.inj&&scrDist(b.p,e)<30);if(hem&&tool==='kelly'){hem.on=false;const k=new THREE.Mesh(new THREE.TorusGeometry(.006,.0012,8,20,Math.PI),steelMat());k.position.copy(hem.p);world.add(k);hem.clampM=k;log('Vaso emorragico clampato');toast('Emorragia controllata. Ora sigilla il vaso.');return}
  const hem2=bleeds.find(b=>!b.on&&b.hem&&b.vessel&&b.clampM&&scrDist(b.p,e)<30);if(hem2&&tool==='ligasure'){const hem=hem2;hem.clampM.removeFromParent();hem.clampM=null;sealAt(hem.vessel,hem.p);return}
  hazardCheck(h);
- if(s.t==='path'){if(!isTarget(s,h)&&s.target()!==null){const h2=pick(e,tgMeshes(s));if(h2)h=h2}if(!s.tools.includes(tool)){if(isTarget(s,h))wrongTool(s);return}if(!isTarget(s,h)){if(hints)toast('Inizia il gesto sul bersaglio evidenziato.','w');return}stroke={s};addPt(s,h);return}
- if(s.t==='hold'){if(!s.tools.includes(tool)){if(isTarget(s,h))wrongTool(s);return}if(isTarget(s,h))holding={s,e}}
- if(s.t==='click'){if(!isTarget(s,h)){const tm=[];(s.target()||[]).forEach(o=>o.traverse(m=>{if(m.isMesh)tm.push(m)}));const h2=pick(e,tm);if(!h2)return;h=h2;hazardCheck(h)}if(!s.tools.includes(tool)){wrongTool(s);return}const r=s.act(h,s);if(r===false)return;P.stim+=s.stim||0;if(r!=='async')next();else{setHL([]);s.busy=true}}
- if(s.t==='multi'){if(!isTarget(s,h))return;if(!s.tools.includes(tool)){if(!CUT.includes(tool))wrongTool(s);return}if(s.act(h,s)){s.left=s.items().filter(v=>!v.userData.sealed).length;const n=s.items().length;s.prog=1-s.left/n;showStep();setHL(s.items().filter(v=>!v.userData.sealed));if(!s.left){s.done&&s.done();next()}}}
- if(s.t==='spots'){const rc=renderer.domElement.getBoundingClientRect(),sd=b=>{const q=b.p.clone().project(camera);return Math.hypot(rc.left+(q.x+1)/2*rc.width-e.clientX,rc.top+(1-q.y)/2*rc.height-e.clientY)};const sp=s.list.filter(b=>b.on&&sd(b)<30).sort((a,b)=>sd(a)-sd(b))[0];if(!sp)return;if(!s.tools.includes(tool)){wrongTool(s);return}sp.on=false;if(tool==='elettro'){smoke(sp.p);sizzle()}s.left--;s.prog=1-s.left/s.list.length;showStep();if(!s.left)next()}}
+ if(s.t==='path'){if(!isTarget(s,h)&&s.target()!==null){const h2=pick(e,tgMeshes(s));if(h2)h=h2}const a=allow(s,tool);if(!a.ok){if(!CUT.includes(tool)&&isTarget(s,h))nothing();return}if(!isTarget(s,h)){if(hints)toast('Inizia il gesto sul bersaglio evidenziato.','w');return}useAlt(s,a);stroke={s};addPt(s,h);return}
+ if(s.t==='hold'){const a=allow(s,tool);if(!a.ok){if(isTarget(s,h)&&!CUT.includes(tool))nothing();return}if(isTarget(s,h)){useAlt(s,a);holding={s,e,k:tool==='aspira'?1:.25}}}
+ if(s.t==='click'){if(!isTarget(s,h)){const tm=[];(s.target()||[]).forEach(o=>o.traverse(m=>{if(m.isMesh)tm.push(m)}));const h2=pick(e,tm);if(!h2)return;h=h2;hazardCheck(h)}const a=allow(s,tool);if(!a.ok){if(!CUT.includes(tool))nothing();return}const r=s.act(h,s);if(r!==false)useAlt(s,a,h);if(r===false)return;P.stim+=s.stim||0;if(r!=='async')next();else{setHL([]);s.busy=true}}
+ if(s.t==='multi'){if(!isTarget(s,h))return;{const a=allow(s,tool);if(!a.ok){if(!CUT.includes(tool))nothing();return}useAlt(s,a)}if(s.act(h,s)){s.left=s.items().filter(v=>!v.userData.sealed).length;const n=s.items().length;s.prog=1-s.left/n;showStep();setHL(s.items().filter(v=>!v.userData.sealed));if(!s.left){s.done&&s.done();next()}}}
+ if(s.t==='spots'){const rc=renderer.domElement.getBoundingClientRect(),sd=b=>{const q=b.p.clone().project(camera);return Math.hypot(rc.left+(q.x+1)/2*rc.width-e.clientX,rc.top+(1-q.y)/2*rc.height-e.clientY)};const sp=s.list.filter(b=>b.on&&sd(b)<30).sort((a,b)=>sd(a)-sd(b))[0];if(!sp)return;if(!allow(s,tool).ok){nothing();return}sp.on=false;if(tool==='elettro'){smoke(sp.p);sizzle()}s.left--;s.prog=1-s.left/s.list.length;showStep();if(!s.left)next()}}
 function addPt(s,h){const q={p:h.point.clone(),n:h.wn};s.hits.push(q);addCutMark(q.p,q.n,CASE.near?.0005:.0011);if(s.check)s.check(h);
  const tol=CASE.near?.0035:.011;const dd=(a,b)=>s.flat?Math.hypot(a.x-b.x,a.z-b.z):a.distanceTo(b);s.guidePts.forEach((g,i)=>{if(dd(g.p,q.p)<tol){if(!s.cov[i]||dd(s.cov[i].p,g.p)>dd(q.p,g.p))s.cov[i]=q}});
  if(CUT.includes(tool)&&s.target()!==null&&!s.offW){const md=Math.min(...s.guidePts.map(g=>dd(g.p,q.p)));if(md>tol*3.2){s.offW=true;addBleed(q.p,CASE.near?.6:1.5,{n:q.n}).toPool=false;err('Taglio fuori dalla linea: hai inciso tessuto sano.')}}
@@ -719,7 +727,7 @@ let lastT=performance.now(),acc=0,uiAcc=0,alAcc=0;
 function frame(now){requestAnimationFrame(frame);const rdt=Math.min(.05,(now-lastT)/1000);lastT=now;
  for(let i=anims.length-1;i>=0;i--){const a=anims[i],t=clamp((now-a.t0)/a.dur,0,1);a.fn(t);if(t>=1){anims.splice(i,1);a.done&&a.done()}}
  if(running&&!paused){const dt=rdt*speed;simT+=dt;acc+=dt;while(acc>=.1){physTick(.1);acc-=.1}bleedTick(dt,rdt);
-  if(holding){const s=holding.s,h=pick(holding.e,[O.pool]);if(h&&s.tick(Math.max(rdt,dt),s)){holding=null;next()}else{$('stP').style.width=Math.round(s.prog*100)+'%'}if(Math.random()<.3&&h)spawnDrop(h.point,V((Math.random()-.5)*.02,.05,(Math.random()-.5)*.02),.0008)}
+  if(holding){const s=holding.s,h=pick(holding.e,[O.pool]);if(h&&s.tick(Math.max(rdt,dt)*(holding.k||1),s)){holding=null;next()}else{$('stP').style.width=Math.round(s.prog*100)+'%'}if(Math.random()<.3&&h)spawnDrop(h.point,V((Math.random()-.5)*.02,.05,(Math.random()-.5)*.02),.0008)}
   monTick(rdt);uiAcc+=rdt;if(uiAcc>.5){uiAcc=0;uiTick()}alAcc+=rdt;if(alAcc>3){alAcc=0;if(alarmList.length)alarmSnd(alarmList.some(a=>a[1]>1))}}
  dropsTick(rdt);
  for(let i=smokes.length-1;i>=0;i--){const s=smokes[i];s.life+=rdt;s.s.position.addScaledVector(s.v,rdt);s.s.scale.setScalar(.006+s.life*.03);s.s.material.opacity=.6*(1-s.life/1.6);if(s.life>1.6){s.s.removeFromParent();smokes.splice(i,1)}}

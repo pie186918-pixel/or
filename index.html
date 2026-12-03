@@ -371,12 +371,12 @@ function err(t){errors.push(t);toast(t,'err');log(t,'e')}
 
 /* ================= PHYSIOLOGY ================= */
 const P={};
-function initPhys(c){Object.assign(P,{sp:c.sp,kg:c.kg,BV:(c.sp==='cane'?85:60)*c.kg,baseHR:c.sp==='cane'?95:165,baseMAP:82,baseRR:c.sp==='cane'?12:20,hr:0,map:0,spo2:98,etco2:40,rr:0,temp:c.temp??37.6,agent:'iso',vap:c.vap??1.75,o2:1,vent:'spont',vrr:12,pip:12,flu:5,fi:0,fe:0,loss:c.loss||0,boost:0,crys:0,fent:.6,atro:0,efed:0,lido:0,dopa:false,warm:false,stim:0,thorax:false,open:false,manip:0,pvcRun:0,arrest:false,adr:0,fio2:.95,hypox:0,airleak:0,contam:false,cpr:false,vf:false,nArrest:0,rosc:0,adrT:-999,low:{map:0,spo:0},min:{map:999,spo2:100,temp:99},max:{et:0},moveT:0,apneaT:0});
+function initPhys(c){Object.assign(P,{sp:c.sp,kg:c.kg,BV:(c.sp==='cane'?85:60)*c.kg,baseHR:c.sp==='cane'?95:165,baseMAP:82,baseRR:c.sp==='cane'?12:20,hr:0,map:0,spo2:98,etco2:40,rr:0,temp:c.temp??37.6,agent:'iso',vap:c.vap??1.75,o2:1,vent:'spont',vrr:12,pip:12,flu:5,fi:0,fe:0,loss:c.loss||0,boost:0,crys:0,fent:.6,atro:0,efed:0,lido:0,dopa:false,warm:false,stim:0,thorax:false,open:false,manip:0,pvcRun:0,arrest:false,salv:0,noFlow:0,adr:0,fio2:.95,hypox:0,airleak:0,contam:false,cpr:false,vf:false,nArrest:0,rosc:0,adrT:-999,low:{map:0,spo:0},min:{map:999,spo2:100,temp:99},max:{et:0},moveT:0,apneaT:0});
  P.fi=P.vap;P.fe=P.vap*.82;P.hr=P.baseHR;P.map=P.baseMAP;P.rr=P.baseRR;
  if(c.pre)c.pre(P);syncCtl()}
 const MAC=()=>P.agent==='iso'?(P.sp==='cane'?1.3:1.6):(P.sp==='cane'?2.3:2.6);
 function plane(){return (P.fe/MAC())*(1+.3*P.fent)-.45*P.stim}
-function physTick(dt){if(P.arrest){arrestTick(dt);return}
+function physTick(dt){if(ended)return;if(P.arrest){arrestTick(dt);return}
  const tf=8+50/(P.o2+.1);P.fi+=((P.o2>.05?P.vap:P.fi*.2)-P.fi)*clamp(dt/tf,0,1);
  let ve;const pl=plane();
  if(P.vent==='ippv'){P.rr=P.vrr;ve=(P.vrr/12)*(P.pip/12)*(P.thorax?.95:1)}
@@ -438,7 +438,7 @@ function uiTick(){const nm=(id,v,al)=>{const e=$(id);e.querySelector('.v').inner
  $('agN').textContent=(P.agent==='iso'?'Isoflurano':'Sevoflurano')+' Fi / Et';$('macL').textContent=`${fmt(P.fe/MAC(),1)} MAC`;nm('nAG',`${fmt(P.fi,1)} / ${fmt(P.fe,1)} <small>%</small>`);
  nm('nBL',fmt(P.loss),P.lossF>.2);const pl=plane();$('plane').textContent=pl<.75?'leggero':pl<1.45?'chirurgico':pl<1.9?'profondo':'troppo profondo';$('plane').style.color=pl<.75||pl>1.9?'var(--warn)':pl<1.45?'var(--ecg)':'var(--amb)';
  alarmList=alarms();const top=alarmList.sort((a,b)=>b[1]-a[1])[0];const al=$('alarm');al.textContent=top?top[0]+(alarmList.length>1?` (+${alarmList.length-1})`:''):'';al.className=top?(top[1]>1?'on':'w'):'';
- $('clock').textContent=clockS(simT)}
+ $('clock').textContent=clockS(simT);const sv=$('salvN');if(sv)sv.textContent=`(${Math.round(P.salv||0)} ml)`}
 
 /* ---------------- anesthesia controls ---------------- */
 function syncCtl(){$('vap').max=P.agent==='iso'?5:8;$('vap').value=P.vap;$('o2').value=P.o2;$('vrr').value=P.vrr;$('pip').value=P.pip;$('flu').value=P.flu;labels();
@@ -454,6 +454,7 @@ const DRUGS=[['adr','Adrenalina 0,01 mg/kg',()=>{P.adr=1;if(P.arrest)P.adrT=simT
  ['cpr','RCP: compressioni toraciche',()=>{if(!P.arrest&&!P.cpr){err('Compressioni su un paziente con polso: non indicate.');return 'RCP non indicata'}P.cpr=!P.cpr;return P.cpr?'RCP iniziata, compressioni 100–120/min':'RCP sospesa'},()=>P.cpr],
  ['dfb','Defibrillatore 4 J/kg',()=>defib()],
  ['cry','Bolo cristalloidi 10 ml/kg',()=>{P.crys+=10*P.kg*.35;return `${fmt(10*P.kg)} ml cristalloidi`}],
+ ['aut','Autotrasfusione',()=>{const v=Math.round(P.salv||0);if(v<20){toast('Nessun sangue recuperato: aspiralo prima dalla cavità.','w');return 'Autotrasfusione: niente da reinfondere'}P.boost+=v*.8;P.salv=0;if(P.contam)err('Hai reinfuso sangue contaminato da contenuto intestinale: rischio di sepsi.');if(CASE===CASES.emo||CASE===CASES.liv)log('Nota: in caso di tumore il sangue recuperato può contenere cellule neoplastiche; in urgenza il beneficio di solito prevale.');return `Autotrasfusione di ${v} ml di sangue recuperato e filtrato`}],
  ['bld','Emazie/sangue 10 ml/kg',()=>{P.boost+=10*P.kg*.9;return `${fmt(10*P.kg)} ml emazie concentrate`}],
  ['fen','Fentanyl 3 µg/kg',()=>{P.fent=Math.min(1.2,P.fent+.6);return `Fentanyl ${fmt(3*P.kg)} µg IV`}],
  ['atr','Atropina 0,02 mg/kg',()=>{P.atro=1;return `Atropina ${fmt(.02*P.kg,2)} mg IV`}],
@@ -461,7 +462,7 @@ const DRUGS=[['adr','Adrenalina 0,01 mg/kg',()=>{P.adr=1;if(P.arrest)P.adrT=simT
  ['lid','Lidocaina 2 mg/kg',()=>{P.lido=1;return `Lidocaina ${fmt(2*P.kg)} mg IV lento`}],
  ['dop','Dopamina CRI 5 µg/kg/min',()=>{P.dopa=!P.dopa;return P.dopa?'Dopamina CRI avviata':'Dopamina CRI sospesa'},()=>P.dopa],
  ['war','Materassino riscaldante',()=>{P.warm=!P.warm;return P.warm?'Riscaldamento attivo':'Riscaldamento spento'},()=>P.warm]];
-function drugBtns(){$('drugs').innerHTML=DRUGS.map(([id,n,,on])=>`<button class="b${on&&on()?' on':''}" data-d="${id}" type="button">${n}</button>`).join('')}
+function drugBtns(){$('drugs').innerHTML=DRUGS.map(([id,n,,on])=>`<button class="b${on&&on()?' on':''}" data-d="${id}" type="button">${n}${id==='aut'?` <span id="salvN">(${Math.round(P.salv||0)} ml)</span>`:''}</button>`).join('')}
 $('drugs').onclick=e=>{const b=e.target.closest('button');if(!b||!running)return;const d=DRUGS.find(x=>x[0]===b.dataset.d);log(d[2]());drugBtns()};
 
 /* ================= CASES ================= */
@@ -529,7 +530,7 @@ const CASES={
    deepCutStep({title:'Apri la linea alba',how:'Incidi la fascia bianca sul fondo della ferita con bisturi (incisione a pugnale) e prolunga con le Metzenbaum.',why:'La linea alba è poco vascolarizzata: si entra in addome senza sanguinare.'}),
    retractStep({title:'Posiziona il divaricatore di Balfour',how:'Clicca sulla ferita con il divaricatore.',why:'Esposizione stabile senza dover tenere i lembi.',hw:.055}),
    {t:'hold',title:'Aspira l\'emoaddome',how:'Tieni premuto l\'aspiratore sulla raccolta di sangue finché il fondo diventa visibile.',why:'Senza svuotare l\'addome non vedi l\'origine del sanguinamento. La massa continua a perdere finché non chiudi i vasi.',tools:['aspira'],target:()=>[O.pool],
-    tick:(dt,s)=>{O.poolVol=Math.max(0,O.poolVol-55*dt);s.prog=1-O.poolVol/620;return O.poolVol<45}},
+    tick:(dt,s)=>{const a=Math.min(O.poolVol,55*dt);P.salv=(P.salv||0)+a;O.poolVol-=a;s.prog=1-O.poolVol/620;return O.poolVol<45}},
    {t:'multi',title:'Sigilla i vasi dell\'ilo splenico',how:'Con il sigillatore vasale clicca su ciascuno dei 6 vasi tra milza e grasso dell\'ilo.',why:'Sigillare prima di sezionare evita l\'emorragia. Le forbici su un vaso non sigillato lo fanno sanguinare.',tools:['ligasure'],items:()=>O.vessels,
     act:(h,s)=>{const v=h.object.userData.root||h.object;if(v.userData.sealed)return false;sealAt(v,h.point);return true},done:()=>{O.rupt.on=false;log('Vasi ilari sigillati: la massa smette di sanguinare')}},
    {t:'click',title:'Rimuovi la milza',how:'Afferra la milza con la pinza Adson e solleva il pezzo.',why:'Rimozione en bloc di milza e massa per l\'esame istologico.',tools:['adson'],target:()=>[O.spleen],stim:.3,
@@ -673,17 +674,17 @@ function nothing(){toast('Con questo strumento qui non succede nulla.','w')}
 function wrongTool(s){const tl=s.tools.map(t=>TN[t]).join(' o ');err(hints?`Strumento non adatto: qui serve ${tl}.`:'Strumento non adatto in questa fase.')}
 function tgMeshes(s){const tm=[];const t=s.t==='multi'?s.items():s.target?s.target():[];(t||[]).forEach(o=>o.traverse(m=>{if(m.isMesh)tm.push(m)}));return tm}
 function isTarget(s,h){if(!h)return false;const tg=s.t==='multi'?s.items():s.target?s.target():[];if(tg===null)return true;let o=h.object;while(o){if(tg.includes(o))return true;o=o.parent}return false}
-function arrest(cause){if(P.arrest)return;P.arrest=true;P.arrT=0;P.cprT=0;P.roscT=0;P.cpr=false;P.vf=Math.random()<((P.manip>.5||bleeds.some(b=>b.on&&b.inj&&b.inj.fatal))?.7:.25);P.nArrest=(P.nArrest||0)+1;
+function arrest(cause){if(P.arrest)return;P.arrest=true;P.arrT=0;P.noFlow=0;P.cprT=0;P.roscT=0;P.cpr=false;P.vf=Math.random()<((P.manip>.5||bleeds.some(b=>b.on&&b.inj&&b.inj.fatal))?.7:.25);P.nArrest=(P.nArrest||0)+1;
  err(`ARRESTO CARDIACO (${cause}), ritmo: ${P.vf?'fibrillazione ventricolare':'asistolia'}. RCP: compressioni, IPPV con ossigeno, spegni il gas, adrenalina${P.vf?', defibrillatore':''}; tratta la causa.`);drugBtns()}
 function rosc(){P.arrest=false;P.cpr=false;P.vf=false;P.hr=120;P.map=55;P.hypox=Math.min(P.hypox,40);P.low.map=0;nextBeat=simT;P.rosc=(P.rosc||0)+1;log('Ritorno della circolazione spontanea (ROSC)');toast('ROSC: il cuore è ripartito. Stabilizza il paziente.');drugBtns()}
 function arrestTick(dt){P.arrT+=dt;const cpr=P.cpr;P.hr=0;P.map+=((cpr?28:0)-P.map)*clamp(dt/3,0,1);P.etco2+=((cpr&&P.vent==='ippv'?14:0)-P.etco2)*clamp(dt/5,0,1);P.spo2+=(35-P.spo2)*clamp(dt/30,0,1);P.rr=P.vent==='ippv'?P.vrr:0;
  if(P.o2<.1)P.fio2=Math.max(.06,P.fio2-dt*.0035);else P.fio2+=(.95-P.fio2)*clamp(dt/25,0,1);P.fi+=((P.o2>.05?P.vap:P.fi)-P.fi)*clamp(dt/20,0,1);if(P.vent==='ippv')P.fe+=(P.fi*.82-P.fe)*clamp(dt/60,0,1);
- P.adr*=Math.exp(-dt/240);P.crys+=P.flu*P.kg/3600*dt*.3;if(cpr)P.cprT+=dt;P.roscT+=dt;
+ P.adr*=Math.exp(-dt/240);P.crys+=P.flu*P.kg/3600*dt*.3;if(cpr)P.cprT+=dt;else P.noFlow=(P.noFlow||0)+dt;P.roscT+=dt;
  if(P.roscT>=10){P.roscT=0;const lossF=Math.max(0,(P.loss-P.crys-P.boost)/P.BV),big=bleeds.some(b=>b.on&&b.rate>100);
-  if(cpr&&P.cprT>40&&simT-(P.adrT??-999)<240&&P.vent==='ippv'&&P.o2>=.5&&P.fio2>.5&&P.fe/MAC()<1.1&&lossF<.38&&!big&&!P.vf&&Math.random()<.35)rosc()}
- if(P.arrT>360){err('Rianimazione non riuscita: il paziente è deceduto.');finish(true)}}
+  if(cpr&&P.cprT>40&&simT-(P.adrT??-999)<240&&P.vent==='ippv'&&P.o2>=.5&&P.fio2>.5&&P.fe/MAC()<1.1&&lossF<.38&&!big&&!P.vf&&Math.random()<.35*Math.max(0,1-(P.noFlow||0)/300))rosc()}
+ if((P.noFlow||0)>300){err('Oltre 5 minuti senza compressioni: danno cerebrale irreversibile, il paziente è deceduto.');finish(true)}else if(P.arrT>600){err('Dopo 10 minuti di rianimazione senza ripresa del circolo, il paziente è deceduto.');finish(true)}}
 function defib(){if(!P.arrest){err('Scarica su un paziente con polso: provoca fibrillazione ventricolare.');arrest('scarica inappropriata');P.vf=true;return 'Defibrillazione inappropriata'}
- if(!P.vf){err('Asistolia: il ritmo non è defibrillabile, la scarica è inutile.');return 'Scarica su asistolia'}const x=Math.random();if(x<.3&&P.cprT>30){rosc();return 'Scarica 4 J/kg: ROSC'}if(x<.7){P.vf=false;return 'Scarica 4 J/kg: ora asistolia, continua RCP e adrenalina'}return 'Scarica 4 J/kg: persiste la fibrillazione'}
+ if(!P.vf){err('Asistolia: il ritmo non è defibrillabile, la scarica è inutile.');return 'Scarica su asistolia'}const x=Math.random();if(x<.3*Math.max(0,1-(P.noFlow||0)/300)&&P.cprT>30){rosc();return 'Scarica 4 J/kg: ROSC'}if(x<.7){P.vf=false;return 'Scarica 4 J/kg: ora asistolia, continua RCP e adrenalina'}return 'Scarica 4 J/kg: persiste la fibrillazione'}
 const INJ={heart:['cuore',900,1,'Hai lacerato il cuore! Emorragia massiva: clampa subito (Satinsky o pinza emostatica), poi sutura.'],auricle:['atrio destro',250,1,'Lacerazione dell\'atrio: clampa con il Satinsky e sutura.'],
  liver:['fegato',60,0,'Lesione del fegato: sanguina. Tampona con la garza o clampa, poi sutura.'],livermass:['fegato',60,0,'Lesione del fegato: sanguina. Tampona e sutura.'],spleen:['milza',50,0,'Lesione della milza: sanguina. Tampona con la garza.'],
  lung:['polmone',20,0,'Lesione polmonare: perde aria e sangue, la saturazione cala. Sutura il polmone.'],bowel:['intestino',4,0,'Perforazione intestinale: contaminazione dell\'addome, rischio di peritonite. Sutura la breccia.'],
@@ -768,7 +769,7 @@ let lastT=performance.now(),acc=0,uiAcc=0,alAcc=0;
 function frame(now){requestAnimationFrame(frame);const rdt=Math.min(.05,(now-lastT)/1000);lastT=now;
  for(let i=anims.length-1;i>=0;i--){const a=anims[i],t=clamp((now-a.t0)/a.dur,0,1);a.fn(t);if(t>=1){anims.splice(i,1);a.done&&a.done()}}
  if(running&&!paused){const dt=rdt*speed;simT+=dt;acc+=dt;while(acc>=.1){physTick(.1);acc-=.1}bleedTick(dt,rdt);
-  if(holding&&holding.free){const h=pick(holding.e,[O.pool]);if(h){O.poolVol=Math.max(0,O.poolVol-55*Math.max(rdt,dt));updatePool();if(Math.random()<.3)spawnDrop(h.point,V(0,.05,0),.0008)}}
+  if(holding&&holding.free){const h=pick(holding.e,[O.pool]);if(h){const a=Math.min(O.poolVol,55*Math.max(rdt,dt));P.salv=(P.salv||0)+a;O.poolVol-=a;updatePool();if(Math.random()<.3)spawnDrop(h.point,V(0,.05,0),.0008)}}
   else if(holding){const s=holding.s,h=pick(holding.e,[O.pool]);if(h&&s.tick(Math.max(rdt,dt)*(holding.k||1),s)){holding=null;next()}else{$('stP').style.width=Math.round(s.prog*100)+'%'}if(Math.random()<.3&&h)spawnDrop(h.point,V((Math.random()-.5)*.02,.05,(Math.random()-.5)*.02),.0008)}
   monTick();uiAcc+=rdt;if(uiAcc>.5){uiAcc=0;uiTick()}alAcc+=rdt;if(alAcc>3){alAcc=0;if(alarmList.length)alarmSnd(alarmList.some(a=>a[1]>1))}}
  dropsTick(rdt);updTool();

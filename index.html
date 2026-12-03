@@ -1,0 +1,699 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>VetSim 3D sala operatoria</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600&family=IBM+Plex+Mono:wght@500;600&display=swap" rel="stylesheet">
+<style>
+/* VOICE: serio, clinico, da sala operatoria; niente da videogioco
+   IDEA: il posto del chirurgo, con il monitor multiparametrico dell'anestesista a fianco
+   PICTURE: il campo operatorio 3D sotto la lampada scialitica
+   COLOUR and TYPE: teli verde petrolio, nero monitor con tracce verde/ciano/giallo; IBM Plex Sans e Plex Mono per i numeri del monitor
+   LAYOUT: campo a sinistra, monitor e anestesia a destra, vassoio strumenti in basso; sotto 900px tutto in colonna */
+:root{color-scheme:dark;--bg:#0b1110;--pan:#121a19;--pan2:#18221f;--line:#26332f;--ink:#e6eeeb;--mut:#8fa19b;--acc:#36c2b4;--warn:#ff5d4f;--amb:#ffb02e;--ecg:#3dff7a;--spo:#3fd4ff;--co2:#ffe14d;--bp:#ff6b6b;--agt:#c58cff}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0;height:100%;background:var(--bg);color:var(--ink);font:15px/1.45 "IBM Plex Sans",system-ui,sans-serif;overflow:hidden}
+button,select,input{font:inherit;color:inherit}
+.app{display:grid;grid-template-columns:minmax(0,1fr) 380px;grid-template-rows:auto minmax(0,1fr) auto;height:100dvh}
+header{grid-column:1;display:flex;flex-wrap:wrap;gap:8px 16px;align-items:center;padding:10px 16px;border-bottom:1px solid var(--line);background:var(--pan)}
+header h1{font-size:18px;margin:0;font-weight:600;white-space:nowrap}
+header .case{color:var(--mut);font-size:14px}
+.sp{flex:1}
+.tg{display:flex;gap:6px;align-items:center;flex-wrap:wrap}
+.b{min-height:38px;padding:0 12px;border-radius:7px;border:1px solid var(--line);background:var(--pan2);cursor:pointer;white-space:nowrap}
+.b:hover{border-color:#3b4b46}.b.on{background:var(--acc);color:#041513;border-color:var(--acc);font-weight:600}
+.b:focus-visible,select:focus-visible,input:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
+#field{grid-column:1;position:relative;overflow:hidden;background:#070b0a;touch-action:none}
+#field canvas{display:block;width:100%;height:100%}
+#stepc{pointer-events:none;position:absolute;left:14px;top:14px;max-width:min(430px,calc(100% - 28px));background:rgba(10,16,15,.86);backdrop-filter:blur(6px);border:1px solid var(--line);border-radius:10px;padding:12px 14px}
+#stepc .n{font-size:13px;color:var(--mut)}#stepc h2{margin:2px 0 4px;font-size:18px;line-height:1.2}
+#stepc p{margin:0;font-size:14px;color:#c5d2ce}#stepc .why{color:var(--mut);font-size:13px;margin-top:6px}
+.bar{height:4px;background:var(--line);border-radius:2px;margin-top:10px;overflow:hidden}.bar i{display:block;height:100%;width:0;background:var(--acc);transition:width .15s}
+#toast{position:absolute;left:50%;top:14px;transform:translateX(-50%);display:grid;gap:6px;pointer-events:none;z-index:4;width:max-content;max-width:min(520px,90%)}
+#toast div{background:#101816;border:1px solid var(--line);border-left:4px solid var(--acc);padding:9px 12px;border-radius:8px;font-size:14px;animation:tin .25s}
+#toast div.err{border-left-color:var(--warn)}#toast div.w{border-left-color:var(--amb)}
+@keyframes tin{from{opacity:0;transform:translateY(-6px)}}
+#hud{position:absolute;right:12px;bottom:12px;font-size:12px;color:var(--mut);text-align:right;pointer-events:none;line-height:1.5}
+#tray{grid-column:1;display:flex;gap:6px;overflow-x:auto;padding:8px 10px;background:#0f1614;border-top:1px solid var(--line)}
+#tray button{flex:none;width:86px;min-height:76px;border-radius:9px;border:1px solid var(--line);background:linear-gradient(#17201e,#111816);cursor:pointer;display:grid;justify-items:center;align-content:center;gap:3px;padding:6px 4px;font-size:11.5px;line-height:1.15;color:#c9d6d2}
+#tray button svg{width:44px;height:30px}
+#tray button.on{border-color:var(--acc);box-shadow:inset 0 0 0 1px var(--acc);background:#13302c;color:#fff}
+#tray button kbd{font:10px "IBM Plex Mono";color:var(--mut)}
+aside{grid-column:2;grid-row:1/4;background:#050807;border-left:1px solid var(--line);overflow-y:auto;display:flex;flex-direction:column}
+.mon{padding:10px 10px 6px;background:#000;border-bottom:1px solid var(--line)}
+.mh{display:flex;justify-content:space-between;align-items:center;font-size:12px;color:var(--mut);margin-bottom:6px}
+#alarm{min-height:24px;font-weight:600;font-size:13px;color:#fff;border-radius:4px;padding:2px 8px;margin-bottom:6px;background:transparent}
+#alarm.on{background:var(--warn);animation:fl 1s steps(2) infinite}
+#alarm.w{background:#8a5a00}
+@keyframes fl{50%{background:#7a1a12}}
+.wv{position:relative;height:190px}.wv canvas{position:absolute;inset:0;width:100%;height:100%}
+.nums{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:4px;margin-top:6px}
+.nm{background:#070a09;border:1px solid #141c1a;border-radius:5px;padding:4px 7px}
+.nm .l{font-size:11px;color:var(--mut);display:flex;justify-content:space-between}
+.nm .v{font:600 26px/1.05 "IBM Plex Mono",monospace;font-variant-numeric:tabular-nums;white-space:nowrap}
+.nm .v small{font-size:13px;font-weight:500}
+.nm.al .v{animation:blink 1s steps(2) infinite}@keyframes blink{50%{opacity:.35}}
+.ctl{padding:12px;display:grid;gap:12px}
+.ctl h3{margin:0;font-size:13px;font-weight:600;color:var(--mut)}
+.row{display:grid;gap:4px}.row label{display:flex;justify-content:space-between;font-size:13px;color:#c5d2ce}
+.row label b{font:600 13px "IBM Plex Mono";color:var(--ink)}
+input[type=range]{width:100%;accent-color:var(--acc);height:28px}
+.seg{display:flex;gap:4px}.seg .b{flex:1;min-height:34px;font-size:13px}
+.drugs{display:grid;grid-template-columns:1fr 1fr;gap:6px}.drugs .b{font-size:12.5px;min-height:36px;white-space:normal;line-height:1.15;padding:4px 8px;text-align:left}
+#log{font-size:12px;color:var(--mut);max-height:160px;overflow:auto;display:grid;gap:2px;margin:0;padding:0;list-style:none}
+#log li b{color:#c9d6d2;font-weight:500;font-family:"IBM Plex Mono";margin-right:6px}
+#log li.e{color:#ff9a8f}
+.ov{position:fixed;inset:0;background:rgba(4,8,7,.9);z-index:20;display:grid;place-items:center;padding:16px;overflow:auto}
+.ov[hidden]{display:none}
+.card{background:var(--pan);border:1px solid var(--line);border-radius:14px;padding:clamp(18px,3vw,30px);width:min(980px,100%)}
+.card h2{font-size:clamp(26px,3.5vw,38px);line-height:1.05;margin:0 0 6px;font-weight:600}
+.card .sub{color:var(--mut);margin:0 0 18px;max-width:70ch}
+.cases{display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:10px}
+.cs{text-align:left;border:1px solid var(--line);background:var(--pan2);border-radius:10px;padding:14px;cursor:pointer;display:grid;gap:6px;color:var(--ink)}
+.cs:hover,.cs.on{border-color:var(--acc)}.cs.on{box-shadow:inset 0 0 0 1px var(--acc)}
+.cs b{font-size:16px}.cs span{font-size:13px;color:var(--mut)}.cs em{font-style:normal;font-size:12px;color:var(--acc)}
+.opts{display:flex;flex-wrap:wrap;gap:10px 20px;align-items:center;margin:18px 0}
+.opts label{display:flex;gap:8px;align-items:center;cursor:pointer}
+.opts input{width:20px;height:20px;accent-color:var(--acc)}
+.go{min-height:48px;padding:0 26px;border-radius:9px;border:0;background:var(--acc);color:#041513;font-weight:600;font-size:16px;cursor:pointer}
+.note{font-size:12.5px;color:var(--mut);margin-top:14px;max-width:80ch}
+.rep{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:8px;margin:14px 0}
+.rep div{background:#0d1412;border:1px solid var(--line);border-radius:8px;padding:10px}.rep span{display:block;font-size:12px;color:var(--mut)}.rep b{font:600 22px "IBM Plex Mono"}
+.rl{margin:0;padding-left:18px;color:#c5d2ce;font-size:14px;display:grid;gap:4px}
+#load{position:absolute;inset:0;display:grid;place-items:center;color:var(--mut);font-size:14px}
+@media(max-width:900px){html,body{overflow:auto}.app{grid-template-columns:minmax(0,1fr);grid-template-rows:auto 62vh auto auto;height:auto}aside{grid-column:1;grid-row:auto;border-left:0;overflow:visible}#stepc{font-size:13px;padding:9px 11px}#stepc h2{font-size:16px}}
+@media(prefers-reduced-motion:reduce){#alarm.on,.nm.al .v{animation:none}}
+</style>
+<script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"}}</script>
+</head>
+<body>
+<div class="app">
+  <header>
+    <h1>VetSim 3D</h1><span class="case" id="caseName">Scegli un intervento</span>
+    <span class="sp"></span>
+    <div class="tg">
+      <button class="b on" id="hintB" type="button" aria-pressed="true">Consigli: sì</button>
+      <button class="b" id="helpB" type="button">Aiuto su questa fase</button>
+      <button class="b" id="spdB" type="button">Tempo ×1</button>
+      <button class="b" id="audB" type="button">Audio: sì</button>
+      <button class="b" id="pauseB" type="button">Pausa</button>
+      <button class="b" id="menuB" type="button">Interventi</button>
+    </div>
+  </header>
+  <div id="field">
+    <div id="load">Caricamento del motore 3D…</div>
+    <div id="stepc" hidden><div class="n" id="stN"></div><h2 id="stT"></h2><p id="stH"></p><p class="why" id="stW"></p><div class="bar"><i id="stP"></i></div></div>
+    <div id="toast" aria-live="polite"></div>
+    <div id="hud">Tasto destro e trascina: ruota · Shift + destro: sposta · Rotella: zoom<br>Strumento “Mano”: ruota anche con il sinistro o con un dito</div>
+  </div>
+  <nav id="tray" aria-label="Vassoio strumenti"></nav>
+  <aside>
+    <div class="mon">
+      <div class="mh"><span id="patient">Paziente</span><span id="clock">00:00</span></div>
+      <div id="alarm"></div>
+      <div class="wv"><canvas id="wave"></canvas></div>
+      <div class="nums">
+        <div class="nm" id="nHR"><div class="l"><span>FC</span><span>bpm</span></div><div class="v" style="color:var(--ecg)">--</div></div>
+        <div class="nm" id="nSP"><div class="l"><span>SpO₂</span><span>%</span></div><div class="v" style="color:var(--spo)">--</div></div>
+        <div class="nm" id="nCO"><div class="l"><span>EtCO₂</span><span>mmHg</span></div><div class="v" style="color:var(--co2)">--</div></div>
+        <div class="nm" id="nBP"><div class="l"><span>PA (media)</span><span>mmHg</span></div><div class="v" style="color:var(--bp);font-size:21px">--</div></div>
+        <div class="nm" id="nRR"><div class="l"><span>FR</span><span>atti/min</span></div><div class="v" style="color:var(--co2)">--</div></div>
+        <div class="nm" id="nT"><div class="l"><span>Temp</span><span>°C</span></div><div class="v">--</div></div>
+        <div class="nm" id="nAG" style="grid-column:span 2"><div class="l"><span id="agN">Isoflurano Fi / Et</span><span id="macL">MAC</span></div><div class="v" style="color:var(--agt);font-size:21px">--</div></div>
+        <div class="nm" id="nBL"><div class="l"><span>Perdita</span><span>ml</span></div><div class="v" style="font-size:21px">0</div></div>
+      </div>
+    </div>
+    <div class="ctl">
+      <div class="row"><h3>Piano anestetico: <span id="plane" style="color:var(--ink)">–</span></h3></div>
+      <div class="row"><div class="seg" id="agent"><button class="b on" data-v="iso" type="button">Isoflurano</button><button class="b" data-v="sevo" type="button">Sevoflurano</button></div></div>
+      <div class="row"><label for="vap">Vaporizzatore <b id="vapV">2,0 %</b></label><input id="vap" type="range" min="0" max="5" step="0.25" value="2"></div>
+      <div class="row"><label for="o2">Flusso ossigeno <b id="o2V">1,0 L/min</b></label><input id="o2" type="range" min="0" max="3" step="0.1" value="1"></div>
+      <div class="row"><h3>Ventilazione</h3><div class="seg" id="vent"><button class="b on" data-v="spont" type="button">Spontanea</button><button class="b" data-v="ippv" type="button">Meccanica (IPPV)</button></div></div>
+      <div class="row" id="ippvR"><label for="vrr">FR ventilatore <b id="vrrV">12 /min</b></label><input id="vrr" type="range" min="6" max="30" step="1" value="12">
+        <label for="pip">Pressione di picco <b id="pipV">12 cmH₂O</b></label><input id="pip" type="range" min="6" max="24" step="1" value="12"></div>
+      <div class="row"><label for="flu">Fluidi di mantenimento <b id="fluV">5 ml/kg/h</b></label><input id="flu" type="range" min="0" max="20" step="1" value="5"></div>
+      <div class="row"><h3>Farmaci e supporto</h3><div class="drugs" id="drugs"></div></div>
+      <div class="row"><h3>Registro</h3><ul id="log"></ul></div>
+    </div>
+  </aside>
+</div>
+
+<div class="ov" id="menu">
+  <div class="card">
+    <h2>Scegli l'intervento</h2>
+    <p class="sub">Il paziente è già indotto e intubato, in piano anestetico. Tu sei il chirurgo, ma l'anestesia la segui tu: il monitor reagisce a quello che fai sul campo e alle regolazioni del gas, dei fluidi e della ventilazione.</p>
+    <div class="cases" id="cases"></div>
+    <div class="opts">
+      <label><input type="checkbox" id="optHint" checked> Consigli attivi (bersagli evidenziati e tracce da seguire)</label>
+      <label><input type="checkbox" id="optAud" checked> Suoni del monitor</label>
+      <button class="go" id="goB" type="button">Entra in sala</button>
+    </div>
+    <p class="note">Simulatore didattico: tessuti, sangue e fisiologia sono modelli semplificati generati dal computer, non immagini reali. Procedure, dosi e tempi vanno confrontati con il chirurgo e l'anestesista della clinica: lo strumento serve a ripassare la sequenza e le decisioni, non sostituisce la formazione in sala.</p>
+  </div>
+</div>
+<div class="ov" id="report" hidden><div class="card" id="repC"></div></div>
+
+<script type="module">
+import * as THREE from 'three';
+import {OrbitControls} from 'three/addons/controls/OrbitControls.js';
+import {RoomEnvironment} from 'three/addons/environments/RoomEnvironment.js';
+{
+const $=id=>document.getElementById(id);
+const clamp=(x,a,b)=>Math.max(a,Math.min(b,x)),lerp=(a,b,t)=>a+(b-a)*t,sm=t=>t*t*(3-2*t);
+const fmt=(n,d=0)=>n.toLocaleString('it-IT',{minimumFractionDigits:d,maximumFractionDigits:d});
+const V=(x=0,y=0,z=0)=>new THREE.Vector3(x,y,z);
+
+/* ---------------- noise ---------------- */
+function h3(x,y,z,s){let h=Math.imul(x|0,374761393)^Math.imul(y|0,668265263)^Math.imul(z|0,1274126177)^Math.imul(s|0,-1640531535);h=Math.imul(h^(h>>>13),1274126177);h^=h>>>16;return (h>>>0)/4294967296}
+function vn3(x,y,z,s=0){const xi=Math.floor(x),yi=Math.floor(y),zi=Math.floor(z),u=sm(x-xi),v=sm(y-yi),w=sm(z-zi),c=(a,b,d)=>h3(xi+a,yi+b,zi+d,s);
+ return lerp(lerp(lerp(c(0,0,0),c(1,0,0),u),lerp(c(0,1,0),c(1,1,0),u),v),lerp(lerp(c(0,0,1),c(1,0,1),u),lerp(c(0,1,1),c(1,1,1),u),v),w)}
+function fbm3(x,y,z,s=0,o=4){let a=.5,t=0,n=0,f=1;for(let i=0;i<o;i++){t+=a*vn3(x*f,y*f,z*f,s+i*31);n+=a;a*=.5;f*=2.03}return t/n}
+function vn2(x,y,P,s){const xi=Math.floor(x),yi=Math.floor(y),u=sm(x-xi),v=sm(y-yi),m=a=>((a%P)+P)%P,c=(a,b)=>h3(m(xi+a),m(yi+b),0,s);return lerp(lerp(c(0,0),c(1,0),u),lerp(c(0,1),c(1,1),u),v)}
+function fbm2(x,y,P,s,o=4){let a=.5,t=0,n=0,f=1;for(let i=0;i<o;i++){t+=a*vn2(x*f,y*f,P*f,s+i*31);n+=a;a*=.5;f*=2}return t/n}
+function wor2(x,y,P,s){const xi=Math.floor(x),yi=Math.floor(y);let d1=9,d2=9;for(let j=-1;j<=1;j++)for(let i=-1;i<=1;i++){const cx=xi+i,cy=yi+j,mx=((cx%P)+P)%P,my=((cy%P)+P)%P,px=cx+h3(mx,my,1,s),py=cy+h3(mx,my,2,s),d=Math.hypot(px-x,py-y);if(d<d1){d2=d1;d1=d}else if(d<d2)d2=d}return [d1,d2]}
+
+/* ---------------- textures ---------------- */
+function mkTex(N,fn,rep=1){const ca=document.createElement('canvas'),cb=document.createElement('canvas');ca.width=ca.height=cb.width=cb.height=N;
+ const xa=ca.getContext('2d'),xb=cb.getContext('2d'),a=xa.createImageData(N,N),b=xb.createImageData(N,N);
+ for(let y=0;y<N;y++)for(let x=0;x<N;x++){const r=fn(x/N,y/N),i=(y*N+x)*4;a.data[i]=r[0];a.data[i+1]=r[1];a.data[i+2]=r[2];a.data[i+3]=255;b.data[i]=b.data[i+1]=b.data[i+2]=clamp(r[3],0,1)*255;b.data[i+3]=255}
+ xa.putImageData(a,0,0);xb.putImageData(b,0,0);
+ const map=new THREE.CanvasTexture(ca),bump=new THREE.CanvasTexture(cb);map.colorSpace=THREE.SRGBColorSpace;
+ for(const t of [map,bump]){t.wrapS=t.wrapT=THREE.RepeatWrapping;t.repeat.set(rep,rep);t.anisotropy=8}return {map,bump}}
+const TX={};
+function tex(name){if(TX[name])return TX[name];let t;
+ if(name==='capsule')t=mkTex(256,(u,v)=>{const n=fbm2(u*8,v*8,8,3),ve=Math.abs(fbm2(u*4,v*4,4,9,5)-.5),l=ve<.012?.72:1,k=(.86+.14*n)*l;return [255*k,245*k*(ve<.012?.9:1),245*k,n*.6+(ve<.012?.4:0)]},3);
+ if(name==='liver')t=mkTex(256,(u,v)=>{const [a,b]=wor2(u*14,v*14,14,4),e=b-a,k=e<.07?.8:.95+.05*fbm2(u*20,v*20,20,2);return [255*k,240*k,240*k,e<.07?.2:.6+.3*a]},3);
+ if(name==='fat')t=mkTex(256,(u,v)=>{const [a,b]=wor2(u*10,v*10,10,7),e=b-a,k=e<.08?.78:.93+.07*(1-a);return [255*k,250*k,235*k,e<.08?.1:.8-.5*a]},3);
+ if(name==='muscle')t=mkTex(256,(u,v)=>{const n=fbm2(u*2,v*24,2,5,3),k=.78+.22*n;return [255*k,235*k,235*k,n]},2);
+ if(name==='papillae')t=mkTex(256,(u,v)=>{const [a]=wor2(u*42,v*42,42,8),p=a<.28?1:0,k=p?1:.9;return [255*k,245*k,245*k,p?.9-a:.2+.1*fbm2(u*8,v*8,8,3)]},2);
+ if(name==='mucosa')t=mkTex(256,(u,v)=>{const n=fbm2(u*6,v*6,6,11),ve=Math.abs(fbm2(u*5,v*5,5,13,5)-.5),l=ve<.01;return [255*(l?.85:.95+.05*n),240*(l?.6:1),240*(l?.65:1),n*.5]},3);
+ if(name==='serosa')t=mkTex(256,(u,v)=>{const n=fbm2(u*6,v*6,6,15),ve=Math.abs(fbm2(u*3,v*3,3,17,5)-.5),l=ve<.009;return [255*(l?.82:.96),245*(l?.55:1),245*(l?.6:1),n*.4+(l?.5:0)]},3);
+ if(name==='lung')t=mkTex(256,(u,v)=>{const [a,b]=wor2(u*16,v*16,16,21),e=b-a,sp=fbm2(u*10,v*10,10,23)>.68;const k=(e<.06?.82:.97)*(sp?.8:1);return [255*k,235*k*(sp?.85:1),240*k,e<.06?.2:.6]},3);
+ if(name==='skin')t=mkTex(512,(u,v)=>{const n=fbm2(u*6,v*6,6,31),io=fbm2(u*3,v*3,3,33,3);const f=h3(Math.floor(u*300),Math.floor(v*300),5,7)>.93;const ve=Math.abs(fbm2(u*4,v*4,4,35,5)-.5)<.008;
+  let r=226+14*n,g=178+12*n,b=160+10*n;const st=sm(clamp((io-.45)*4,0,1));r=lerp(r,214,st*.5);g=lerp(g,150,st*.5);b=lerp(b,118,st*.5);if(f){r*=.8;g*=.75;b*=.75}if(ve){r*=.9;g*=.88;b*=1.02}return [r,g,b,n*.5+(f?.3:0)]});
+ if(name==='drape')t=mkTex(256,(u,v)=>{const w=(Math.sin(u*256*Math.PI)*Math.sin(v*256*Math.PI)),n=fbm2(u*4,v*4,4,41);const k=.86+.08*w+.08*n;return [30*k,86*k,92*k,.5+.3*w]},6);
+ if(name==='fur')t=mkTex(512,(u,v)=>{const wv=fbm2(u*3,v*3,3,51),st=Math.sin((v*14+wv*3)*Math.PI*2),hr=fbm2(u*120,v*12,120,53,2);const d=st>.35?.38:1;const k=d*(.6+.5*hr);return [120*k,98*k,78*k,hr]},1);
+ if(name==='steel')t=mkTex(128,(u,v)=>{const n=fbm2(u*64,v*2,64,61,2);const k=.85+.15*n;return [230*k,232*k,236*k,n]},1);
+ return TX[name]=t}
+
+/* ---------------- materials ---------------- */
+function tissue(detail,o={}){return new THREE.MeshPhysicalMaterial({vertexColors:true,map:detail?tex(detail).map:null,bumpMap:detail?tex(detail).bump:null,bumpScale:o.bs??1.2,roughness:o.r??.42,metalness:0,clearcoat:o.cc??.9,clearcoatRoughness:o.ccr??.14,sheen:o.sheen??.3,sheenRoughness:.55,sheenColor:new THREE.Color(1,.72,.68),transparent:!!o.tr,opacity:o.op??1,side:o.side??THREE.FrontSide,transmission:o.trn??0,thickness:o.trn?.004:0})}
+const bloodMat=()=>new THREE.MeshPhysicalMaterial({color:0x5a0207,roughness:.07,clearcoat:1,clearcoatRoughness:.02,metalness:0,sheen:0});
+const steelMat=()=>new THREE.MeshStandardMaterial({color:0xdfe3e8,metalness:1,roughness:.22,map:tex('steel').map});
+const C=new THREE.Color(),C2=new THREE.Color();
+function mixc(c,a,b,t){c.set(a);C2.set(b);c.lerp(C2,clamp(t,0,1));return c}
+
+/* ---------------- geometry ---------------- */
+function blob(o){const g=new THREE.SphereGeometry(1,o.ws||72,o.hs||48),p=g.attributes.position,n=p.count,col=new Float32Array(n*3),v=V(),c=new THREE.Color();
+ for(let i=0;i<n;i++){v.fromBufferAttribute(p,i);const f=o.f??2.5,s=o.seed??1,d=1+(o.amp??.06)*(fbm3(v.x*f+s*3.1,v.y*f,v.z*f,s)-.5)*2;let x=v.x*d*o.r[0],y=v.y*d*o.r[1],z=v.z*d*o.r[2];
+  if(o.warp){const w=o.warp(x,y,z,v);x=w[0];y=w[1];z=w[2]}p.setXYZ(i,x,y,z);const cf=o.cf??4,t=fbm3(v.x*cf+9,v.y*cf,v.z*cf,s+7);o.col(c,t,v,x,y,z);col[i*3]=c.r;col[i*3+1]=c.g;col[i*3+2]=c.b}
+ g.setAttribute('color',new THREE.BufferAttribute(col,3));g.computeVertexNormals();return g}
+function tube(pts,r,col,mat,o={}){const curve=new THREE.CatmullRomCurve3(pts.map(p=>p.isVector3?p:V(...p)),!!o.closed,'centripetal');
+ const g=new THREE.TubeGeometry(curve,o.seg||120,r,o.rs||14,!!o.closed),p=g.attributes.position,n=p.count,cl=new Float32Array(n*3),v=V(),c=new THREE.Color();
+ for(let i=0;i<n;i++){v.fromBufferAttribute(p,i);const t=fbm3(v.x*(o.cf||60),v.y*(o.cf||60),v.z*(o.cf||60),o.seed||3);col(c,t,v);cl[i*3]=c.r;cl[i*3+1]=c.g;cl[i*3+2]=c.b}
+ if(o.taper){const segs=(o.seg||120)+1,rs=(o.rs||14)+1;for(let i=0;i<segs;i++){const u=i/(segs-1),k=o.taper(u),cp=curve.getPointAt(u);for(let j=0;j<rs;j++){const id=i*rs+j;v.fromBufferAttribute(p,id).sub(cp).multiplyScalar(k).add(cp);p.setXYZ(id,v.x,v.y,v.z)}}g.computeVertexNormals()}
+ g.setAttribute('color',new THREE.BufferAttribute(cl,3));const m=new THREE.Mesh(g,mat);m.userData.curve=curve;m.castShadow=m.receiveShadow=true;return m}
+
+/* ---------------- renderer ---------------- */
+const field=$('field');
+const renderer=new THREE.WebGLRenderer({antialias:true,powerPreference:'high-performance'});
+renderer.setPixelRatio(Math.min(devicePixelRatio,2));renderer.outputColorSpace=THREE.SRGBColorSpace;renderer.toneMapping=THREE.ACESFilmicToneMapping;renderer.toneMappingExposure=.95;
+renderer.shadowMap.enabled=true;renderer.shadowMap.type=THREE.PCFSoftShadowMap;field.prepend(renderer.domElement);$('load').remove();
+const scene=new THREE.Scene();scene.background=new THREE.Color(0x070b0a);
+const pmrem=new THREE.PMREMGenerator(renderer);scene.environment=pmrem.fromScene(new RoomEnvironment(),.04).texture;scene.environmentIntensity=.3;
+const camera=new THREE.PerspectiveCamera(38,1,.005,10);
+const controls=new OrbitControls(camera,renderer.domElement);controls.enableDamping=true;controls.dampingFactor=.08;controls.maxPolarAngle=1.22;controls.minPolarAngle=.02;controls.zoomSpeed=.7;
+renderer.domElement.addEventListener('contextmenu',e=>e.preventDefault());
+const lamp=new THREE.SpotLight(0xfff6ea,2.4,0,.5,.65,2);lamp.position.set(.18,1.15,.35);lamp.castShadow=true;lamp.shadow.mapSize.set(2048,2048);lamp.shadow.bias=-.0004;lamp.shadow.normalBias=.002;lamp.shadow.camera.near=.3;lamp.shadow.camera.far=2.2;scene.add(lamp,lamp.target);
+const lamp2=new THREE.SpotLight(0xeaf3ff,1.4,0,.45,.7,2);lamp2.position.set(-.35,1.05,-.2);scene.add(lamp2,lamp2.target);
+scene.add(new THREE.HemisphereLight(0xcfe6e2,0x120a08,.25));
+const cavLight=new THREE.PointLight(0xfff1e6,0,.4,2);scene.add(cavLight);
+function resize(){const r=field.getBoundingClientRect();renderer.setSize(r.width,r.height,false);camera.aspect=r.width/Math.max(1,r.height);camera.updateProjectionMatrix();sizeWave()}
+new ResizeObserver(resize).observe(field);
+
+/* ---------------- world state ---------------- */
+let world=new THREE.Group();scene.add(world);
+let O={},CASE=null,steps=[],SI=0,hints=true,speed=1,paused=true,running=false,helpUsed=0,errors=[],simT=0,ended=false;
+const interact=[];
+function reg(m,part,extra={}){m.userData.part=part;Object.assign(m.userData,extra);m.traverse?.(o=>{if(o.isMesh){o.userData.part=o.userData.part||part;o.userData.root=m;interact.push(o)}});return m}
+
+/* droplets & smoke */
+const DROPS=600,dropMesh=new THREE.InstancedMesh(new THREE.SphereGeometry(1,10,8),bloodMat(),DROPS);dropMesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);dropMesh.frustumCulled=false;scene.add(dropMesh);
+const drops=[];const M4=new THREE.Matrix4(),Q=new THREE.Quaternion(),S3=V();
+function spawnDrop(p,v,s){if(drops.length>=DROPS)drops.shift();drops.push({p:p.clone(),v:v.clone(),s,life:0})}
+const smokeTex=(()=>{const c=document.createElement('canvas');c.width=c.height=64;const x=c.getContext('2d'),g=x.createRadialGradient(32,32,2,32,32,30);g.addColorStop(0,'rgba(235,235,230,.55)');g.addColorStop(1,'rgba(235,235,230,0)');x.fillStyle=g;x.fillRect(0,0,64,64);return new THREE.CanvasTexture(c)})();
+const smokes=[];function smoke(p){for(let i=0;i<6;i++){const s=new THREE.Sprite(new THREE.SpriteMaterial({map:smokeTex,transparent:true,depthWrite:false,opacity:.7}));s.position.copy(p);s.scale.setScalar(.006);scene.add(s);smokes.push({s,v:V((Math.random()-.5)*.01,.025+Math.random()*.02,(Math.random()-.5)*.01),life:0})}}
+/* bleeding sources */
+let bleeds=[];
+function addBleed(p,rate,o={}){const b={p:p.clone(),n:(o.n||V(0,1,0)).clone(),rate,art:!!o.art,on:true,id:o.id||'',acc:0,mesh:null};bleeds.push(b);return b}
+/* pool */
+function makePool(o){const m=new THREE.Mesh(new THREE.CircleGeometry(1,72),bloodMat());m.rotation.x=-Math.PI/2;m.receiveShadow=true;m.userData.o=o;O.pool=m;world.add(m);reg(m,'pool');O.poolVol=o.vol;updatePool();return m}
+function updatePool(){const m=O.pool;if(!m)return;const o=m.userData.o,v=Math.max(0,O.poolVol);const y=o.y0+o.k*Math.pow(v,.55);m.position.set(o.cx||0,y,o.cz||0);const e=clamp((y-o.dishC)/o.dishR,-1,1),s=Math.sqrt(Math.max(0,1-e*e));m.scale.set(o.rx*s*(v>2?1:.0001),o.rz*s*(v>2?1:.0001),1);m.visible=v>2}
+
+/* ---------------- skin with incision holes ---------------- */
+function buildSkin(W,D,H,col){const nx=180,nz=150,pos=[],uv=[],idx=[];for(let j=0;j<=nz;j++)for(let i=0;i<=nx;i++){const x=-W/2+W*i/nx,z=-D/2+D*j/nz;pos.push(x,H(x,z),z);uv.push(i/nx,1-j/nz)}
+ for(let j=0;j<nz;j++)for(let i=0;i<nx;i++){const a=j*(nx+1)+i,b=a+1,c=a+nx+1,d=c+1;idx.push(a,c,b,b,c,d)}
+ const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.Float32BufferAttribute(pos,3));g.setAttribute('uv',new THREE.Float32BufferAttribute(uv,2));g.setIndex(idx);g.computeVertexNormals();
+ const ac=document.createElement('canvas');ac.width=ac.height=1024;const ax=ac.getContext('2d');ax.fillStyle='#fff';ax.fillRect(0,0,1024,1024);const at=new THREE.CanvasTexture(ac);
+ const t=tex(col||'skin');const m=new THREE.MeshPhysicalMaterial({map:t.map,bumpMap:t.bump,bumpScale:.8,roughness:.5,clearcoat:.45,clearcoatRoughness:.25,sheen:.2,sheenColor:new THREE.Color(1,.8,.75),alphaMap:at,alphaTest:.5,side:THREE.DoubleSide});
+ const mesh=new THREE.Mesh(g,m);mesh.receiveShadow=true;mesh.castShadow=true;mesh.userData={W,D,H,ac,ax,at,wounds:[]};return mesh}
+function skinHoles(){const sk=O.skin;if(!sk)return;const {ax,at,W,D,wounds}=sk.userData;ax.fillStyle='#fff';ax.fillRect(0,0,1024,1024);ax.fillStyle='#000';
+ const X=x=>(x+W/2)/W*1024,Y=z=>(z+D/2)/D*1024;for(const w of wounds){if(w.closed)continue;ax.beginPath();for(let k=0;k<2*w.n;k++){const i=k<w.n?k:2*w.n-1-k,sg=k<w.n?1:-1,r=w.wid(i)*.94,p=w.pts[i],sd=w.side[i];const x=X(p.x+sd.x*r*sg),y=Y(p.z+sd.z*r*sg);k?ax.lineTo(x,y):ax.moveTo(x,y)}ax.closePath();ax.fill()}
+ at.needsUpdate=true}
+function alphaAt(hit){const ud=hit.object.userData;if(!ud.ac||!hit.uv)return 255;const N=ud.ac.width,x=Math.floor(hit.uv.x*N),y=Math.floor((1-hit.uv.y)*N);return ud.ax.getImageData(clamp(x,0,N-1),clamp(y,0,N-1),1,1).data[0]}
+
+/* wound = incision with layered walls */
+class Wound{constructor(pts,o={}){this.pts=pts;this.n=pts.length;this.hw=.0012;this.depth=o.depth||.03;this.layers=o.layers||[0xd99a88,0xead0c2,0xdcb862,0x8a2019,0x6e1512];this.floorCol=o.floor??0xefe9dc;this.closed=false;
+  this.side=[];for(let i=0;i<this.n;i++){const a=pts[Math.max(0,i-1)],b=pts[Math.min(this.n-1,i+1)],t=b.clone().sub(a);t.y=0;t.normalize();this.side.push(V(t.z,0,-t.x))}
+  const R=5,vc=this.n*R*2;this.R=R;const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.Float32BufferAttribute(new Float32Array(vc*3),3));
+  const col=new Float32Array(vc*3),c=new THREE.Color(),idx=[];for(let s=0;s<2;s++)for(let i=0;i<this.n;i++)for(let k=0;k<R;k++){const id=(s*this.n+i)*R+k;c.set(this.layers[k]);col.set([c.r,c.g,c.b],id*3)}
+  for(let s=0;s<2;s++)for(let i=0;i<this.n-1;i++)for(let k=0;k<R-1;k++){const a=(s*this.n+i)*R+k,b=a+1,cc=a+R,d=cc+1;if(s===0)idx.push(a,cc,b,b,cc,d);else idx.push(a,b,cc,b,d,cc)}
+  g.setAttribute('color',new THREE.BufferAttribute(col,3));g.setIndex(idx);this.mesh=new THREE.Mesh(g,tissue('muscle',{side:THREE.DoubleSide,r:.38,bs:.6}));this.mesh.castShadow=true;
+  const fg=new THREE.BufferGeometry();fg.setAttribute('position',new THREE.Float32BufferAttribute(new Float32Array(this.n*2*3),3));const fi=[];for(let i=0;i<this.n-1;i++){const a=i*2;fi.push(a,a+2,a+1,a+1,a+2,a+3)}fg.setIndex(fi);
+  this.floor=new THREE.Mesh(fg,new THREE.MeshPhysicalMaterial({color:this.floorCol,roughness:.35,clearcoat:.8,side:THREE.DoubleSide}));this.group=new THREE.Group();this.group.add(this.mesh,this.floor);world.add(this.group);
+  reg(this.mesh,'wound');reg(this.floor,'woundfloor');this.update()}
+ wid(i){return this.hw*Math.pow(Math.sin(Math.PI*(i/(this.n-1)))+.001,.55)+.0004}
+ update(){const p=this.mesh.geometry.attributes.position,f=this.floor.geometry.attributes.position,dy=[0,-.0025,-.008,-.02*this.depth/.03,-this.depth];
+  for(let s=0;s<2;s++){const sg=s?-1:1;for(let i=0;i<this.n;i++){const w=this.wid(i),q=this.pts[i],sd=this.side[i];for(let k=0;k<this.R;k++){const ww=w*(1-.1*k)*(this.hw<.004?1-.2*k:1),id=(s*this.n+i)*this.R+k;p.setXYZ(id,q.x+sd.x*ww*sg,q.y+dy[k],q.z+sd.z*ww*sg)}
+   const fw=w*.6,fy=q.y+dy[this.R-2];f.setXYZ(i*2+s,q.x+sd.x*fw*sg,fy,q.z+sd.z*fw*sg)}}
+  p.needsUpdate=true;f.needsUpdate=true;this.mesh.geometry.computeVertexNormals();this.floor.geometry.computeVertexNormals();this.mesh.geometry.computeBoundingSphere();this.floor.geometry.computeBoundingSphere();this.floor.visible=this.hw<.02;skinHoles()}}
+function animate(dur,fn,done){const t0=performance.now();anims.push({t0,dur,fn,done})}
+const anims=[];
+
+/* ---------------- interaction picking ---------------- */
+const ray=new THREE.Raycaster(),ndc=new THREE.Vector2();
+function pick(e,only){const r=renderer.domElement.getBoundingClientRect();ndc.set(((e.clientX-r.left)/r.width)*2-1,-((e.clientY-r.top)/r.height)*2+1);ray.setFromCamera(ndc,camera);
+ const list=(only||interact).filter(o=>o.visible&&visibleUp(o));const hs=ray.intersectObjects(list,false);
+ for(const h of hs){if(h.object.userData.ac&&alphaAt(h)<128)continue;if(h.object.material.opacity<.25)continue;const n=h.face?h.face.normal.clone().transformDirection(h.object.matrixWorld):V(0,1,0);h.wn=n;return h}return null}
+function visibleUp(o){while(o){if(!o.visible)return false;o=o.parent}return true}
+function partOf(h){return h?(h.object.userData.part||''):''}
+
+/* guide dots (surgical marker) */
+const guideMesh=new THREE.InstancedMesh(new THREE.SphereGeometry(1,8,6),new THREE.MeshStandardMaterial({color:0x6a2bd6,emissive:0x3b0f8a,emissiveIntensity:.6,roughness:.5}),200);guideMesh.count=0;scene.add(guideMesh);
+function showGuide(pts){if(!pts||!hints){guideMesh.count=0;return}const n=Math.min(200,pts.length);for(let i=0;i<n;i++){M4.compose(pts[i].p.clone().addScaledVector(pts[i].n,.0008),Q.identity(),S3.setScalar(.0011));guideMesh.setMatrixAt(i,M4)}guideMesh.count=n;guideMesh.instanceMatrix.needsUpdate=true}
+/* live cut marks */
+const cutMesh=new THREE.InstancedMesh(new THREE.SphereGeometry(1,8,6),new THREE.MeshPhysicalMaterial({color:0x7a0a0c,roughness:.12,clearcoat:1}),3000);cutMesh.count=0;scene.add(cutMesh);
+function addCutMark(p,n,s=.0011){if(cutMesh.count>=3000)return;M4.compose(p.clone().addScaledVector(n,.0003),Q.setFromUnitVectors(V(0,1,0),n),S3.set(s,s*.45,s));cutMesh.setMatrixAt(cutMesh.count++,M4);cutMesh.instanceMatrix.needsUpdate=true}
+/* stitches */
+function stitch(p,n,dir,len=.006,col=0x2a52c9){const g=new THREE.TorusGeometry(len/2,.00045,6,16,Math.PI);const m=new THREE.Mesh(g,new THREE.MeshStandardMaterial({color:col,roughness:.35}));m.position.copy(p).addScaledVector(n,.0002);
+ const across=V().crossVectors(n,dir).normalize();const basis=new THREE.Matrix4().makeBasis(across,n,dir);m.quaternion.setFromRotationMatrix(basis);world.add(m);const k=new THREE.Mesh(new THREE.SphereGeometry(.0009,8,6),m.material);k.position.copy(p).addScaledVector(across,len/2).addScaledVector(n,.0004);world.add(k);return m}
+
+/* highlight */
+let hl=[];function setHL(objs){for(const o of hl)o.traverse(m=>{if(m.isMesh&&m.material.emissive)m.material.emissive.setRGB(0,0,0)});hl=hints?objs.filter(Boolean):[]}
+
+/* ---------------- tools ---------------- */
+const TOOLS=[
+ ['mano','Mano','<path d="M8 22a14 8 0 1 0 28 0" fill="none" stroke="currentColor" stroke-width="2"/><path d="M33 18l3 4 4-3" fill="none" stroke="currentColor" stroke-width="2"/><circle cx="22" cy="14" r="3" fill="currentColor"/>'],
+ ['bisturi','Bisturi n. 10','<path d="M4 20h22" stroke="currentColor" stroke-width="4" stroke-linecap="round"/><path d="M26 20c6-6 12-6 15-3l-15 4z" fill="#dfe6ea" stroke="currentColor"/>'],
+ ['metz','Forbici Metzenbaum','<circle cx="7" cy="12" r="4" fill="none" stroke="currentColor" stroke-width="2"/><circle cx="7" cy="27" r="4" fill="none" stroke="currentColor" stroke-width="2"/><path d="M11 13l29 8M11 26l29-6" stroke="currentColor" stroke-width="2"/>'],
+ ['adson','Pinza Adson','<path d="M4 15l34 5M4 25l34-5" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"/>'],
+ ['kelly','Pinza emostatica','<circle cx="7" cy="12" r="4" fill="none" stroke="currentColor" stroke-width="2"/><circle cx="7" cy="27" r="4" fill="none" stroke="currentColor" stroke-width="2"/><path d="M11 13l14 6 15 1M11 26l14-6" stroke="currentColor" stroke-width="2"/><path d="M14 18v3M17 18v3" stroke="currentColor"/>'],
+ ['satinsky','Clamp Satinsky','<circle cx="6" cy="13" r="3.5" fill="none" stroke="currentColor" stroke-width="2"/><circle cx="6" cy="27" r="3.5" fill="none" stroke="currentColor" stroke-width="2"/><path d="M9 14l14 6M9 26l14-6c8-3 12-10 9-16-3-2-8 4-9 16" fill="none" stroke="currentColor" stroke-width="2"/>'],
+ ['ligasure','Sigillatore vasale','<path d="M4 30l8-12h16l10-4 2 4-10 5H14l-4 10z" fill="none" stroke="currentColor" stroke-width="2"/><path d="M14 18v-6h6" stroke="currentColor" stroke-width="2" fill="none"/>'],
+ ['elettro','Elettrobisturi','<path d="M4 26l26-10" stroke="currentColor" stroke-width="5" stroke-linecap="round"/><path d="M30 16l9-3" stroke="currentColor" stroke-width="1.5"/><path d="M34 6l-3 5h4l-3 5" fill="none" stroke="#ffd34d" stroke-width="1.5"/>'],
+ ['porta','Portaaghi e sutura','<circle cx="7" cy="12" r="4" fill="none" stroke="currentColor" stroke-width="2"/><circle cx="7" cy="27" r="4" fill="none" stroke="currentColor" stroke-width="2"/><path d="M11 13l20 7M11 26l20-6" stroke="currentColor" stroke-width="2"/><path d="M31 20a6 6 0 0 0 9-6" fill="none" stroke="#6fa0ff" stroke-width="1.5"/>'],
+ ['aspira','Aspiratore','<path d="M4 8c10 0 10 14 20 14h16" fill="none" stroke="currentColor" stroke-width="4" stroke-linecap="round"/><circle cx="40" cy="22" r="1.5" fill="currentColor"/>'],
+ ['garza','Garza laparotomica','<rect x="9" y="6" width="26" height="28" rx="2" fill="none" stroke="currentColor" stroke-width="2"/><path d="M9 14h26M9 22h26M17 6v28M27 6v28" stroke="currentColor" stroke-width=".8"/><path d="M30 30l7 4" stroke="#5aa4ff" stroke-width="2"/>'],
+ ['divar','Divaricatore','<path d="M6 8h32" stroke="currentColor" stroke-width="3"/><path d="M12 8v18h6M32 8v18h-6" fill="none" stroke="currentColor" stroke-width="2.5"/>']];
+let tool='mano';
+$('tray').innerHTML=TOOLS.map(([id,n,svg],i)=>`<button type="button" data-t="${id}" aria-pressed="${id==='mano'}" class="${id==='mano'?'on':''}" title="${n}"><svg viewBox="0 0 44 40" aria-hidden="true">${svg}</svg>${n}<kbd>${i<10?(i+1)%10:i===10?'-':'='}</kbd></button>`).join('');
+const TN=Object.fromEntries(TOOLS.map(t=>[t[0],t[1]]));
+function setTool(t){tool=t;for(const b of $('tray').children){const on=b.dataset.t===t;b.classList.toggle('on',on);b.setAttribute('aria-pressed',on)}
+ controls.mouseButtons={LEFT:t==='mano'?THREE.MOUSE.ROTATE:-1,MIDDLE:THREE.MOUSE.DOLLY,RIGHT:THREE.MOUSE.ROTATE};controls.touches={ONE:t==='mano'?THREE.TOUCH.ROTATE:-1,TWO:THREE.TOUCH.DOLLY_ROTATE};
+ renderer.domElement.style.cursor=t==='mano'?'grab':'crosshair'}
+$('tray').onclick=e=>{const b=e.target.closest('button');if(b)setTool(b.dataset.t)};
+addEventListener('keydown',e=>{if(e.target.matches('input,select'))return;const k='1234567890-='.indexOf(e.key);if(k>=0&&TOOLS[k])setTool(TOOLS[k][0]);if(e.key==='Escape')setTool('mano')});
+setTool('mano');
+
+/* ---------------- UI helpers ---------------- */
+function toast(t,k=''){const d=document.createElement('div');d.className=k;d.textContent=t;$('toast').append(d);setTimeout(()=>d.remove(),k==='err'?5200:3600);while($('toast').children.length>3)$('toast').firstChild.remove()}
+const clockS=t=>`${String(Math.floor(t/60)).padStart(2,'0')}:${String(Math.floor(t%60)).padStart(2,'0')}`;
+function log(t,cls=''){const li=document.createElement('li');li.className=cls;const b=document.createElement('b');b.textContent=clockS(simT);li.append(b,document.createTextNode(t));$('log').prepend(li)}
+function err(t){errors.push(t);toast(t,'err');log(t,'e')}
+
+/* ================= PHYSIOLOGY ================= */
+const P={};
+function initPhys(c){Object.assign(P,{sp:c.sp,kg:c.kg,BV:(c.sp==='cane'?85:60)*c.kg,baseHR:c.sp==='cane'?95:165,baseMAP:82,baseRR:c.sp==='cane'?12:20,hr:0,map:0,spo2:98,etco2:40,rr:0,temp:c.temp??37.6,agent:'iso',vap:c.vap??1.75,o2:1,vent:'spont',vrr:12,pip:12,flu:5,fi:0,fe:0,loss:c.loss||0,boost:0,crys:0,fent:.6,atro:0,efed:0,lido:0,dopa:false,warm:false,stim:0,thorax:false,open:false,manip:0,pvcRun:0,arrest:false,low:{map:0,spo:0},min:{map:999,spo2:100,temp:99},max:{et:0},moveT:0,apneaT:0});
+ P.fi=P.vap;P.fe=P.vap*.82;P.hr=P.baseHR;P.map=P.baseMAP;P.rr=P.baseRR;
+ if(c.pre)c.pre(P);syncCtl()}
+const MAC=()=>P.agent==='iso'?(P.sp==='cane'?1.3:1.6):(P.sp==='cane'?2.3:2.6);
+function plane(){return (P.fe/MAC())*(1+.3*P.fent)-.45*P.stim}
+function physTick(dt){if(P.arrest)return;
+ const tf=8+50/(P.o2+.1);P.fi+=((P.o2>.05?P.vap:P.fi*.2)-P.fi)*clamp(dt/tf,0,1);
+ let ve;const pl=plane();
+ if(P.vent==='ippv'){P.rr=P.vrr;ve=(P.vrr/12)*(P.pip/12)*(P.thorax?.95:1)}
+ else{let rr=P.baseRR*clamp(1.55-.6*pl,0,2.2);if(pl>2.1)rr=0;if(P.stim>.4&&pl<.9)rr*=1.3;P.rr+=(rr-P.rr)*clamp(dt/4,0,1);ve=(P.rr/P.baseRR)*(P.thorax?.22:clamp(1.25-.35*pl,.25,1.1))}
+ P.ve=ve;P.apneaT=P.rr<1?P.apneaT+dt:0;
+ P.fe+=(P.fi*.82-P.fe)*clamp(dt/(45/Math.max(.15,ve)),0,1);
+ P.fent*=Math.exp(-dt/900);P.atro*=Math.exp(-dt/700);P.efed*=Math.exp(-dt/420);P.lido*=Math.exp(-dt/600);P.stim*=Math.exp(-dt/18);P.crys*=Math.exp(-dt/1500);
+ P.crys+=P.flu*P.kg/3600*dt*.3;
+ const lossF=Math.max(0,(P.loss-P.crys-P.boost)/P.BV);P.lossF=lossF;
+ const vf=1-1.5*Math.max(0,lossF-.1),dep=1-.42*Math.max(0,pl-1),light=pl<.8?1+.4*(.8-pl):1,press=1+.25*P.efed+(P.dopa?.18:0);
+ const mapT=P.baseMAP*vf*dep*light*press*(1+.12*P.stim);P.map+=(mapT-P.map)*clamp(dt/7,0,1);
+ const hrT=P.baseHR*(light)*(1+.1*P.stim)+Math.max(0,72-P.map)*1.25+P.atro*45+(P.dopa?10:0)+P.efed*8-Math.max(0,pl-1.3)*22-P.fent*8;P.hr+=(hrT-P.hr)*clamp(dt/5,0,1);
+ const fio=P.o2>.15?.95:.21;let spT=fio>.5?99.5:94;spT-=Math.max(0,.55-ve)*95;spT-=Math.max(0,45-P.map)*1.1;spT-=Math.max(0,lossF-.3)*40;P.spo2+=(clamp(spT,40,100)-P.spo2)*clamp(dt/7,0,1);
+ const co=clamp(P.map/80,.35,1.15),etT=P.rr<1?0:clamp(40/Math.max(.3,ve)*co,8,95);P.paco2=(P.paco2??40)+((40/Math.max(.3,ve))-(P.paco2??40))*clamp(dt/12,0,1);P.etco2+=(etT-P.etco2)*clamp(dt/6,0,1);
+ P.temp-=dt*(P.open?.00055:.00022)*(P.warm?.25:1);
+ if(pl<.7&&P.stim>.25&&simT-P.moveT>25){P.moveT=simT;err('Il paziente reagisce allo stimolo: piano troppo leggero. Approfondisci (gas) o dai analgesia.');P.stim+=.2}
+ P.low.map=P.map<32?P.low.map+dt:0;P.low.spo=P.spo2<65?P.low.spo+dt:0;
+ if(P.low.map>50||P.low.spo>70||lossF>.48||P.fe/MAC()>3.2){P.arrest=true;err('ARRESTO CARDIACO. Il paziente non è sopravvissuto.');setTimeout(()=>finish(true),3500)}
+ P.min.map=Math.min(P.min.map,P.map);P.min.spo2=Math.min(P.min.spo2,P.spo2);P.min.temp=Math.min(P.min.temp,P.temp);P.max.et=Math.max(P.max.et,P.etco2)}
+
+/* bleeding / drops tick */
+function bleedTick(dt,rdt){for(const b of bleeds){if(!b.on)continue;const ml=b.rate/60*dt*clamp(P.map/80,.2,1.3);P.loss+=ml;if(O.pool&&b.toPool!==false)O.poolVol+=ml*.95;
+  b.acc+=rdt*(b.art?0:Math.min(8,b.rate/12));while(b.acc>1){b.acc--;const d=V((Math.random()-.5),0,(Math.random()-.5)).multiplyScalar(.006).addScaledVector(b.n,.004);spawnDrop(b.p.clone().addScaledVector(b.n,.001),d,.0009+Math.random()*.0009)}}
+ updatePool()}
+function spurt(){for(const b of bleeds)if(b.on&&b.art){const k=clamp(P.map/80,.15,1.3);for(let i=0;i<10;i++){const v=b.n.clone().multiplyScalar(.25*k*(0.6+Math.random()*.5)).add(V((Math.random()-.5)*.06,0,(Math.random()-.5)*.06));spawnDrop(b.p,v,.0008+Math.random()*.0012)}}}
+function dropsTick(dt){let k=0;const floorY=O.floorY??-.2;for(let i=drops.length-1;i>=0;i--){const d=drops[i];d.v.y-=2.2*dt;d.p.addScaledVector(d.v,dt);d.life+=dt;const py=O.pool&&O.pool.visible?O.pool.position.y:floorY;if(d.p.y<py||d.life>2.5){drops.splice(i,1)}}
+ for(const d of drops){const sp=d.v.length();M4.compose(d.p,Q.setFromUnitVectors(V(0,1,0),sp>.02?d.v.clone().normalize():V(0,1,0)),S3.set(d.s,d.s*(1+Math.min(2.5,sp*8)),d.s));dropMesh.setMatrixAt(k++,M4)}dropMesh.count=k;dropMesh.instanceMatrix.needsUpdate=true}
+
+/* ================= MONITOR ================= */
+const wave=$('wave');let wx=0,wctx,ww=0,wh=0,last=[null,null,null],nextBeat=0,lastBeat=-9,beatPVC=false,lastPVC=false,breathT=0;
+function sizeWave(){const r=wave.getBoundingClientRect();if(!r.width)return;wave.width=r.width*devicePixelRatio;wave.height=r.height*devicePixelRatio;wctx=wave.getContext('2d');wctx.setTransform(devicePixelRatio,0,0,devicePixelRatio,0,0);ww=r.width;wh=r.height;wctx.fillStyle='#000';wctx.fillRect(0,0,ww,wh);wx=0;last=[null,null,null]}
+const g=(t,m,s)=>Math.exp(-((t-m)*(t-m))/(2*s*s));
+function ecgV(t){if(P.arrest)return P.vf?Math.sin(t*38)*.25+Math.sin(t*23)*.15:0;const a=t-lastBeat,b=t-nextBeat;
+ if(lastPVC)return 1.25*g(a,.05,.03)-.6*g(a,.11,.035)-.45*g(a,.32,.07);
+ return .12*g(b,-.15,.025)+.12*g(a,-.15,.025)*0-.12*g(a,.0,.008)+1*g(a,.02,.009)-.28*g(a,.042,.009)+.26*g(a,.24,.05)}
+function plethV(t){if(P.arrest)return 0;const a=t-lastBeat-.16;if(a<0)return .05;const k=clamp(P.map/90,.15,1.2)*(lastPVC?.45:1);return .05+k*(a<.1?sm(a/.1):(Math.exp(-(a-.1)*5.2)*.95+.12*g(a,.28,.03)))}
+function capV(t){if(P.rr<1)return 0;const per=60/P.rr,ph=(t%per)/per;const exp=ph>.38,p=exp?ph-.38:0;return exp?P.etco2/60*(p<.06?sm(p/.06):1)*(1+.08*p):Math.max(0,P.etco2/60*(1-sm(clamp(ph/.04,0,1))))*(ph<.04?1:0)}
+function monTick(rdt){if(!wctx)return;
+ if(!P.arrest&&simT>=nextBeat){lastBeat=nextBeat;const pvcP=(P.manip*.18+(P.map<45?.08:0))*(P.lido>.3?.2:1);lastPVC=Math.random()<pvcP;if(lastPVC)log('Battito prematuro ventricolare');nextBeat=lastBeat+(60/Math.max(20,P.hr))*(lastPVC?.75:1)*(1+(Math.random()-.5)*.04);beep();spurt();pulseHeart=1}
+ const px=rdt*(ww/6.5)*Math.min(speed,1.5);const rows=[[ecgV,'#3dff7a',.3,.18],[plethV,'#3fd4ff',.6,.14],[capV,'#ffe14d',.92,.15]],x0=wx,x1=wx+px;
+ wctx.fillStyle='#000';wctx.fillRect(x0+1,0,Math.max(10,px+8),wh);
+ rows.forEach(([fn,c,base,amp],i)=>{const y=wh*base-fn(simT)*wh*amp;wctx.strokeStyle=c;wctx.lineWidth=1.6;wctx.beginPath();wctx.moveTo(x0,last[i]??y);wctx.lineTo(x1,y);wctx.stroke();last[i]=y});
+ wx=x1;if(wx>ww){wx=0;last=[null,null,null]}}
+let AC=null,audioOn=true,alarmT=0;
+function beep(){if(!AC||!audioOn||P.arrest)return;const f=320+clamp(P.spo2-60,0,40)*14,o=AC.createOscillator(),gn=AC.createGain();o.type='sine';o.frequency.value=f;gn.gain.setValueAtTime(0,AC.currentTime);gn.gain.linearRampToValueAtTime(.07,AC.currentTime+.005);gn.gain.exponentialRampToValueAtTime(.0001,AC.currentTime+.11);o.connect(gn).connect(AC.destination);o.start();o.stop(AC.currentTime+.12)}
+function alarmSnd(hi){if(!AC||!audioOn)return;const pat=hi?[0,.18,.36,.7,.88]:[0,.25];pat.forEach(d=>{const o=AC.createOscillator(),gn=AC.createGain();o.type='square';o.frequency.value=hi?960:700;const t=AC.currentTime+d;gn.gain.setValueAtTime(0,t);gn.gain.linearRampToValueAtTime(.035,t+.01);gn.gain.setValueAtTime(.035,t+.12);gn.gain.linearRampToValueAtTime(0,t+.14);o.connect(gn).connect(AC.destination);o.start(t);o.stop(t+.16)})}
+function sizzle(){if(!AC||!audioOn)return;const n=AC.sampleRate*.35,b=AC.createBuffer(1,n,AC.sampleRate),d=b.getChannelData(0);for(let i=0;i<n;i++)d[i]=(Math.random()*2-1)*(1-i/n)*.25;const s=AC.createBufferSource(),f=AC.createBiquadFilter();f.type='highpass';f.frequency.value=2500;s.buffer=b;s.connect(f).connect(AC.destination);s.start()}
+let pulseHeart=0;
+function alarms(){const a=[],dog=P.sp==='cane';if(P.arrest)a.push(['ARRESTO CARDIACO',2]);
+ if(P.map<60)a.push([`Ipotensione PAM ${fmt(P.map)}`,P.map<45?2:1]);if(P.spo2<93)a.push([`Desaturazione SpO₂ ${fmt(P.spo2)}%`,P.spo2<88?2:1]);
+ if(P.hr<(dog?55:100))a.push(['Bradicardia',1]);if(P.hr>(dog?170:230))a.push(['Tachicardia',1]);if(P.apneaT>20)a.push(['Apnea',2]);
+ if(P.etco2>55)a.push(['Ipercapnia',1]);if(P.temp<36)a.push(['Ipotermia',1]);if(lastPVC&&P.manip>0)a.push(['Aritmia ventricolare',1]);
+ return a}
+let alarmList=[];
+function uiTick(){const nm=(id,v,al)=>{const e=$(id);e.querySelector('.v').innerHTML=v;e.classList.toggle('al',!!al)};const ar=P.arrest;
+ nm('nHR',ar?'0':fmt(P.hr),P.hr<55||P.hr>180||ar);nm('nSP',ar?'--':fmt(P.spo2),P.spo2<93);nm('nCO',ar?'0':fmt(P.etco2),P.etco2>55);
+ const sys=P.map*1.32,dia=P.map*.8;nm('nBP',ar?'--':`${fmt(sys)}/${fmt(dia)} <small>(${fmt(P.map)})</small>`,P.map<60);nm('nRR',fmt(P.rr),P.apneaT>20);nm('nT',fmt(P.temp,1),P.temp<36);
+ $('agN').textContent=(P.agent==='iso'?'Isoflurano':'Sevoflurano')+' Fi / Et';$('macL').textContent=`${fmt(P.fe/MAC(),1)} MAC`;nm('nAG',`${fmt(P.fi,1)} / ${fmt(P.fe,1)} <small>%</small>`);
+ nm('nBL',fmt(P.loss),P.lossF>.2);const pl=plane();$('plane').textContent=pl<.75?'leggero':pl<1.45?'chirurgico':pl<1.9?'profondo':'troppo profondo';$('plane').style.color=pl<.75||pl>1.9?'var(--warn)':pl<1.45?'var(--ecg)':'var(--amb)';
+ alarmList=alarms();const top=alarmList.sort((a,b)=>b[1]-a[1])[0];const al=$('alarm');al.textContent=top?top[0]+(alarmList.length>1?` (+${alarmList.length-1})`:''):'';al.className=top?(top[1]>1?'on':'w'):'';
+ $('clock').textContent=clockS(simT)}
+
+/* ---------------- anesthesia controls ---------------- */
+function syncCtl(){$('vap').max=P.agent==='iso'?5:8;$('vap').value=P.vap;$('o2').value=P.o2;$('vrr').value=P.vrr;$('pip').value=P.pip;$('flu').value=P.flu;labels();
+ for(const b of $('agent').children)b.classList.toggle('on',b.dataset.v===P.agent);for(const b of $('vent').children)b.classList.toggle('on',b.dataset.v===P.vent);$('ippvR').style.opacity=P.vent==='ippv'?1:.45;drugBtns()}
+function labels(){$('vapV').textContent=fmt(P.vap,2).replace(/0$/,'')+' %';$('o2V').textContent=fmt(P.o2,1)+' L/min';$('vrrV').textContent=P.vrr+' /min';$('pipV').textContent=P.pip+' cmH₂O';$('fluV').textContent=P.flu+' ml/kg/h'}
+$('vap').oninput=()=>{P.vap=+$('vap').value;labels()};$('vap').onchange=()=>log(`Vaporizzatore a ${fmt(P.vap,2)}%`);
+$('o2').oninput=()=>{P.o2=+$('o2').value;labels()};$('o2').onchange=()=>log(`Ossigeno ${fmt(P.o2,1)} L/min`);
+$('vrr').oninput=()=>{P.vrr=+$('vrr').value;labels()};$('pip').oninput=()=>{P.pip=+$('pip').value;labels()};
+$('flu').oninput=()=>{P.flu=+$('flu').value;labels()};$('flu').onchange=()=>log(`Fluidi a ${P.flu} ml/kg/h`);
+$('agent').onclick=e=>{const b=e.target.closest('button');if(!b||b.dataset.v===P.agent)return;P.agent=b.dataset.v;P.vap=P.agent==='iso'?2:3;log(`Cambiato agente: ${P.agent==='iso'?'isoflurano':'sevoflurano'}`);syncCtl()};
+$('vent').onclick=e=>{const b=e.target.closest('button');if(!b)return;P.vent=b.dataset.v;log(P.vent==='ippv'?'Ventilazione meccanica avviata':'Ventilazione spontanea');syncCtl()};
+const DRUGS=[['cry','Bolo cristalloidi 10 ml/kg',()=>{P.crys+=10*P.kg*.35;return `${fmt(10*P.kg)} ml cristalloidi`}],
+ ['bld','Emazie/sangue 10 ml/kg',()=>{P.boost+=10*P.kg*.9;return `${fmt(10*P.kg)} ml emazie concentrate`}],
+ ['fen','Fentanyl 3 µg/kg',()=>{P.fent=Math.min(1.2,P.fent+.6);return `Fentanyl ${fmt(3*P.kg)} µg IV`}],
+ ['atr','Atropina 0,02 mg/kg',()=>{P.atro=1;return `Atropina ${fmt(.02*P.kg,2)} mg IV`}],
+ ['efe','Efedrina 0,1 mg/kg',()=>{P.efed=1;return `Efedrina ${fmt(.1*P.kg,1)} mg IV`}],
+ ['lid','Lidocaina 2 mg/kg',()=>{P.lido=1;return `Lidocaina ${fmt(2*P.kg)} mg IV lento`}],
+ ['dop','Dopamina CRI 5 µg/kg/min',()=>{P.dopa=!P.dopa;return P.dopa?'Dopamina CRI avviata':'Dopamina CRI sospesa'},()=>P.dopa],
+ ['war','Materassino riscaldante',()=>{P.warm=!P.warm;return P.warm?'Riscaldamento attivo':'Riscaldamento spento'},()=>P.warm]];
+function drugBtns(){$('drugs').innerHTML=DRUGS.map(([id,n,,on])=>`<button class="b${on&&on()?' on':''}" data-d="${id}" type="button">${n}</button>`).join('')}
+$('drugs').onclick=e=>{const b=e.target.closest('button');if(!b||!running)return;const d=DRUGS.find(x=>x[0]===b.dataset.d);log(d[2]());drugBtns()};
+
+/* ================= CASES ================= */
+const skinH=(amp,rx,rz)=>(x,z)=>amp*Math.pow(Math.max(0,1-(x/rx)**2-(z/rz)**2),.7)+.0015*(fbm3(x*40,0,z*40,5)-.5);
+function drapes(win,yAt){const t=tex('drape'),mat=new THREE.MeshPhysicalMaterial({map:t.map,bumpMap:t.bump,bumpScale:1,roughness:.92,sheen:.6,sheenColor:new THREE.Color(.4,.7,.7),sheenRoughness:.8,color:0xffffff});
+ const parts=[[-.65,-win[0],-.6,.6],[win[0],.65,-.6,.6],[-win[0],win[0],-.6,-win[1]],[-win[0],win[0],win[1],.6]];
+ for(const [x0,x1,z0,z1] of parts){const w=x1-x0,d=z1-z0,g=new THREE.PlaneGeometry(w,d,60,60);g.rotateX(-Math.PI/2);g.translate(x0+w/2,0,z0+d/2);const p=g.attributes.position;
+  for(let i=0;i<p.count;i++){const x=p.getX(i),z=p.getZ(i),edge=Math.max(0,1-Math.min(Math.abs(Math.abs(x)-win[0]),Math.abs(Math.abs(z)-win[1]))/.03);const fold=.006*Math.sin(x*45+z*12)*fbm3(x*6,1,z*6,3)+.004*fbm3(x*20,2,z*20,4);p.setY(i,yAt(x,z)+.006+Math.max(-.002,fold)*(1-edge*.8)+edge*.002-Math.max(0,Math.hypot(x,z)-.3)*.25)}
+  g.computeVertexNormals();const m=new THREE.Mesh(g,mat);m.receiveShadow=m.castShadow=true;world.add(m)}
+ const sm_=steelMat();for(const [x,z] of [[-win[0],-win[1]],[win[0],-win[1]],[-win[0],win[1]],[win[0],win[1]]]){const c=new THREE.Mesh(new THREE.TorusGeometry(.012,.0018,8,24,Math.PI*1.4),sm_);c.position.set(x,yAt(x,z)+.012,z);c.rotation.set(Math.PI/2,0,Math.atan2(z,x));c.castShadow=true;world.add(c)}}
+function dish(rx,ry,rz,cy,colA,colB,detail='serosa'){const g=blob({r:[rx,ry,rz],amp:.05,f:3,seed:11,cf:6,col:(c,t)=>mixc(c,colA,colB,t)});const m=new THREE.Mesh(g,tissue(detail,{side:THREE.BackSide,r:.45}));m.position.y=cy;m.receiveShadow=true;world.add(m);return m}
+function intestines(n,box,seed=1){const ms=[];for(let k=0;k<n;k++){const pts=[];let x=lerp(box[0],box[1],h3(k,1,seed,1)),z=lerp(box[4],box[5],h3(k,2,seed,1));for(let i=0;i<9;i++){x=clamp(x+(h3(k,i,seed,3)-.5)*.07,box[0],box[1]);z=clamp(z+(h3(k,i,seed,4)-.5)*.07,box[4],box[5]);pts.push([x,lerp(box[2],box[3],h3(k,i,seed,5)),z])}
+  const m=tube(pts,.0105,(c,t)=>mixc(c,0xd98c7c,0xc0605a,t),tissue('serosa',{r:.33}),{seg:140,cf:50,seed:k+seed});world.add(m);ms.push(m)}return ms}
+function omentum(x0,x1,z0,z1,y){const g=new THREE.PlaneGeometry(x1-x0,z1-z0,50,50);g.rotateX(-Math.PI/2);g.translate((x0+x1)/2,y,(z0+z1)/2);const p=g.attributes.position,col=new Float32Array(p.count*3),c=new THREE.Color();
+ for(let i=0;i<p.count;i++){const x=p.getX(i),z=p.getZ(i);p.setY(i,y+.008*(fbm3(x*30,0,z*30,9)-.5));const t=fbm3(x*50,1,z*50,10);mixc(c,0xe7c97a,0xd9a560,t);col.set([c.r,c.g,c.b],i*3)}
+ g.setAttribute('color',new THREE.BufferAttribute(col,3));g.computeVertexNormals();const m=new THREE.Mesh(g,tissue('fat',{tr:true,op:.88,side:THREE.DoubleSide,r:.4}));m.receiveShadow=true;world.add(m);return m}
+function retractor(w,hw,thor){const mid=Math.floor(w.n/2),p=w.pts[mid],s=w.side[mid],gr=new THREE.Group(),m=steelMat();
+ for(const sg of [1,-1]){const bl=new THREE.Mesh(new THREE.BoxGeometry(.004,.035,thor?.045:.04),m);bl.position.set(p.x+s.x*(hw+.002)*sg,p.y-.012,p.z+s.z*(hw+.002)*sg);bl.quaternion.setFromUnitVectors(V(1,0,0),s);bl.castShadow=true;gr.add(bl)}
+ const q3=w.pts[Math.floor(w.n*.8)],bar=new THREE.Mesh(new THREE.CylinderGeometry(.003,.003,hw*2+.05,12),m);bar.position.set(q3.x,q3.y+.012,q3.z);bar.quaternion.setFromUnitVectors(V(0,1,0),s);bar.castShadow=true;gr.add(bar);
+ if(thor){const rk=new THREE.Mesh(new THREE.BoxGeometry(.012,.008,.02),m);rk.position.copy(bar.position).addScaledVector(s,hw+.03);gr.add(rk)}world.add(gr);return gr}
+function ribs(w,hw){const mat=tissue('muscle',{r:.5,cc:.4});for(const sg of [1,-1]){const pts=w.pts.map((p,i)=>{const ww=w.wid(i)+.006;return V(p.x+w.side[i].x*ww*sg,p.y-.016,p.z+w.side[i].z*ww*sg)});
+  const m=tube(pts,.0055,(c,t)=>mixc(c,0xeadbc8,0xd8b7a0,t),mat,{seg:80,rs:10,taper:u=>Math.pow(Math.sin(Math.PI*u)+.05,.3)});world.add(m)}}
+function guideFromSkin(pts2){return pts2.map(([x,z])=>{const y=O.skin.userData.H(x,z);return {p:V(x,y,z),n:V(0,1,0)}})}
+function line(a,b,n=24,fn){const r=[];for(let i=0;i<n;i++){const t=i/(n-1);r.push([lerp(a[0],b[0],t)+(fn?fn(t):0),lerp(a[1],b[1],t)])}return r}
+function projPts(mesh,pts,dir=V(0,1,0)){const out=[],ob=Array.isArray(mesh)?mesh:[mesh];ob.forEach(m=>m.updateMatrixWorld(true));const rc=new THREE.Raycaster();for(const p of pts){const o=p.clone().addScaledVector(dir,.06);rc.set(o,dir.clone().negate());const h=rc.intersectObjects(ob,true)[0];if(h)out.push({p:h.point,n:h.face.normal.clone().transformDirection(h.object.matrixWorld)})}return out}
+function fadeOut(obj,dur=1400,lift=.12,done){const mats=[];obj.traverse(m=>{if(m.isMesh){m.material=m.material.clone();m.material.transparent=true;mats.push(m.material)}});const y0=obj.position.y;
+ animate(dur,t=>{obj.position.y=y0+lift*sm(t);mats.forEach(m=>m.opacity=1-sm(clamp((t-.45)/.55,0,1)))},()=>{obj.visible=false;done&&done()})}
+
+/* ---------- generic step factories ---------- */
+const CUT=['bisturi','metz','elettro'];
+function skinCutStep(o){return {t:'path',title:o.title,how:o.how,why:o.why,tools:o.tools||['bisturi'],target:()=>[O.skin],guide:()=>guideFromSkin(o.path),need:.85,stim:.6,
+ finish:(s)=>{const w=new Wound(s.wpts.map(q=>q.p),{depth:o.depth||.03,floor:o.floor});O.skin.userData.wounds.push(w);O.wound=w;animate(900,t=>{w.hw=lerp(.0012,.006,sm(t));w.update()});
+  for(let i=0;i<14;i++){const q=s.wpts[Math.floor(Math.random()*s.wpts.length)].p;addBleed(q,.15,{id:'skin'}).toPool=false}}}}
+function deepCutStep(o){return {t:'path',title:o.title,how:o.how,why:o.why,tools:o.tools||['metz','bisturi'],target:()=>[O.wound.floor,O.wound.mesh,O.skin],flat:true,guide:()=>O.wound.pts.map(p=>({p:p.clone().add(V(0,-.011,0)),n:V(0,1,0)})).filter((_,i,a)=>i>1&&i<a.length-2),need:.8,stim:.5,
+ finish:()=>{O.wound.floor.material.color.set(0x6d0f10);o.after&&o.after()}}}
+function retractStep(o){return {t:'click',title:o.title,how:o.how,why:o.why,tools:['divar'],target:()=>[O.wound.mesh,O.wound.floor,O.skin],stim:.8,
+ act:(h,s)=>{const w=O.wound;if(h.object===O.skin&&h.point.distanceTo(w.pts[Math.floor(w.n/2)])>.05&&!w.pts.some(p=>p.distanceTo(h.point)<.015))return false;P.open=true;
+  animate(1600,t=>{w.hw=lerp(.006,o.hw,sm(t));w.depth=lerp(w.depth,o.depth||.034,t);w.update()},()=>{O.retr=retractor(w,o.hw,o.thor);if(o.thor)ribs(w,o.hw);cavLight.position.copy(w.pts[Math.floor(w.n/2)]).add(V(0,.05,0));cavLight.intensity=.014;bleeds=bleeds.filter(b=>b.id!=='skin');o.after&&o.after();next()});return 'async'}}}
+function closeStep(o){return {t:'path',title:o.title||'Chiudi la parete e la cute',how:o.how||'Con il portaaghi ripassa lungo tutta l\'incisione per chiudere a strati (muscolo, sottocute, cute).',why:o.why,tools:['porta'],
+ target:()=>null,flat:true,guide:()=>O.wound.pts.map(p=>({p:p.clone(),n:V(0,1,0)})),need:.85,stim:.25,
+ enter:()=>{const w=O.wound;O.retr&&O.retr.removeFromParent();animate(1200,t=>{w.hw=lerp(w.hw,.006,sm(t));w.update()})},
+ finish:(s)=>{const w=O.wound;animate(900,t=>{w.hw=lerp(.006,.0008,sm(t));w.update()},()=>{w.closed=true;w.group.visible=false;skinHoles();for(let i=2;i<w.n-2;i+=2){const p=w.pts[i],d=w.pts[i+1].clone().sub(w.pts[i-1]).normalize();stitch(p,V(0,1,0),d,.009,0x1d3b9b)}});cavLight.intensity=0;P.open=false}}}
+
+/* ---------------- CASE 1: emoaddome / splenectomia ---------------- */
+const CASES={
+ emo:{name:'Emoaddome: splenectomia',sp:'cane',kg:30,desc:'Cane, 30 kg. Massa splenica rotta con emoaddome: il paziente arriva già ipovolemico.',tag:'Laparotomia · urgenza',loss:780,vap:1.5,
+  pre:P=>{P.map=62;P.hr=150;log('Paziente ipovolemico: PAM bassa, tachicardia. Valuta fluidi e trasfusione.','e')},
+  cam:[V(.0,.36,.27),V(0,-.035,0)],
+  build(){const H=skinH(.032,.26,.24);O.skin=buildSkin(.44,.4,H);world.add(O.skin);reg(O.skin,'skin');drapes([.1,.16],H);
+   dish(.15,.085,.19,-.012,0xb7574e,0x8d3a35);O.floorY=-.08;
+   intestines(7,[-.06,.06,-.082,-.064,.02,.14],2);omentum(-.06,.06,.075,.13,-.058);
+   const st=new THREE.Mesh(blob({r:[.07,.035,.05],seed:4,col:(c,t)=>mixc(c,0xd49487,0xbf7166,t)}),tissue('serosa'));st.position.set(-.02,-.06,-.125);world.add(st);
+   const sp=new THREE.Group();const sg=blob({r:[.03,.012,.095],seed:6,amp:.05,cf:5,ws:96,hs:48,warp:(x,y,z)=>[x+.018*(z/.095)**2,y+.006*Math.sin(z*24),z],col:(c,t)=>mixc(c,0x6a1626,0x4a0e1d,t)});
+   const spl=new THREE.Mesh(sg,tissue('capsule',{r:.3,cc:1,bs:1}));spl.castShadow=spl.receiveShadow=true;sp.add(spl);
+   const ms=new THREE.Mesh(blob({r:[.042,.036,.045],seed:9,amp:.22,f:3.2,cf:7,col:(c,t,v)=>{mixc(c,0x5a0d24,0x2a0610,t);if(t>.62)c.lerp(C.set(0xb76f7a),.5);if(t<.32)c.lerp(C2.set(0x150204),.6)}}),tissue('capsule',{r:.25,cc:1,bs:2.2}));
+   ms.position.set(.012,.008,.07);ms.castShadow=true;sp.add(ms);const rup=new THREE.Mesh(new THREE.CircleGeometry(.009,24),bloodMat());rup.position.set(.02,.042,.08);rup.rotation.x=-1.2;sp.add(rup);
+   sp.position.set(.022,-.05,-.012);world.add(sp);reg(sp,'spleen');O.spleen=sp;
+   const fat=tube([[-.03,-.054,-.1],[-.028,-.05,-.03],[-.032,-.052,.04],[-.026,-.054,.1]],.008,(c,t)=>mixc(c,0xe2c27a,0xcf9f58,t),tissue('fat'),{seg:60});world.add(fat);
+   O.vessels=[];for(let i=0;i<6;i++){const z=-.08+i*.024,art=i%2===0,col=art?[0xa3181c,0x7e1014]:[0x4b2a5c,0x35203f];
+    const v=tube([[-.028,-.05,z],[-.02,-.042,z+.004],[-.012,-.042,z+.006],[-.004,-.046,z+.004]],art?.0022:.003,(c,t)=>mixc(c,col[0],col[1],t),tissue(null,{r:.3}),{seg:40,rs:10});
+    world.add(v);reg(v,'vessel',{art,sealed:false,hazard:true,label:art?'arteria':'vena'});O.vessels.push(v)}
+   makePool({vol:620,y0:-.072,k:.00095,rx:.15,rz:.19,dishC:-.012,dishR:.085});O.rupt=addBleed(V(.034,-.006,.07),22,{id:'mass'})},
+  steps:()=>[
+   skinCutStep({title:'Incisione cutanea sulla linea mediana',how:'Con il bisturi segui la linea viola dal processo xifoideo verso il pube, in un solo gesto deciso.',why:'Accesso ventrale mediano: permette di esplorare tutto l\'addome.',path:line([0,-.14],[0,.13],30,t=>.002*Math.sin(t*6))}),
+   deepCutStep({title:'Apri la linea alba',how:'Incidi la fascia bianca sul fondo della ferita con bisturi (incisione a pugnale) e prolunga con le Metzenbaum.',why:'La linea alba è poco vascolarizzata: si entra in addome senza sanguinare.'}),
+   retractStep({title:'Posiziona il divaricatore di Balfour',how:'Clicca sulla ferita con il divaricatore.',why:'Esposizione stabile senza dover tenere i lembi.',hw:.055}),
+   {t:'hold',title:'Aspira l\'emoaddome',how:'Tieni premuto l\'aspiratore sulla raccolta di sangue finché il fondo diventa visibile.',why:'Senza svuotare l\'addome non vedi l\'origine del sanguinamento. La massa continua a perdere finché non chiudi i vasi.',tools:['aspira'],target:()=>[O.pool],
+    tick:(dt,s)=>{O.poolVol=Math.max(0,O.poolVol-55*dt);s.prog=1-O.poolVol/620;return O.poolVol<45}},
+   {t:'multi',title:'Sigilla i vasi dell\'ilo splenico',how:'Con il sigillatore vasale clicca su ciascuno dei 6 vasi tra milza e grasso dell\'ilo.',why:'Sigillare prima di sezionare evita l\'emorragia. Le forbici su un vaso non sigillato lo fanno sanguinare.',tools:['ligasure'],items:()=>O.vessels,
+    act:(h,s)=>{const v=h.object.userData.root||h.object;if(v.userData.sealed)return false;sealAt(v,h.point);return true},done:()=>{O.rupt.on=false;log('Vasi ilari sigillati: la massa smette di sanguinare')}},
+   {t:'click',title:'Rimuovi la milza',how:'Afferra la milza con la pinza Adson e solleva il pezzo.',why:'Rimozione en bloc di milza e massa per l\'esame istologico.',tools:['adson'],target:()=>[O.spleen],stim:.3,
+    act:()=>{fadeOut(O.spleen,1600,.14,()=>{O.bleeders=[V(-.022,-.045,-.05),V(-.02,-.045,.0),V(-.022,-.046,.03)].map(p=>addBleed(p,6,{id:'ooze'}));next()});return 'async'}},
+   {t:'spots',title:'Controlla l\'emostasi',how:'Tampona con la garza i tre punti che ancora gemono lungo l\'ilo.',why:'Prima di chiudere l\'addome va controllato ogni moncone.',tools:['garza','elettro'],spots:()=>O.bleeders},
+   closeStep({})]},
+
+/* ---------------- CASE 2: lobectomia epatica ---------------- */
+ liv:{name:'Massa epatica: lobectomia',sp:'cane',kg:24,desc:'Cane, 24 kg. Massa sul lobo laterale sinistro del fegato, paziente stabile.',tag:'Laparotomia craniale',
+  cam:[V(.0,.36,.25),V(0,-.035,-.03)],
+  build(){const H=skinH(.03,.26,.24);O.skin=buildSkin(.44,.4,H);world.add(O.skin);reg(O.skin,'skin');drapes([.1,.16],H);
+   dish(.15,.085,.19,-.012,0xb05a50,0x8a3a33);O.floorY=-.08;intestines(5,[-.1,.08,-.075,-.055,.05,.15],5);
+   const dia=new THREE.Mesh(blob({r:[.15,.06,.03],seed:12,col:(c,t)=>mixc(c,0xb4615a,0x9b4a44,t)}),tissue('muscle'));dia.position.set(0,-.05,-.17);world.add(dia);
+   const lobe=(x,z,ry,sx,sz,seed)=>{const m=new THREE.Mesh(blob({r:[sx,.012,sz],seed,amp:.06,cf:5,warp:(a,b,c)=>[a,b+.01*Math.cos(c*15),c],col:(c,t)=>mixc(c,0x5a1a12,0x3c0f0a,t)}),tissue('liver',{r:.24,cc:1,bs:.8}));m.position.set(x,-.04,z);m.rotation.y=ry;m.castShadow=m.receiveShadow=true;world.add(m);return m};
+   O.lobes=[lobe(-.036,-.045,.25,.032,.055,21),lobe(-.03,-.1,.1,.03,.045,22)];
+   const gb=new THREE.Mesh(new THREE.SphereGeometry(.012,24,16),new THREE.MeshPhysicalMaterial({color:0x2f6b3a,roughness:.15,clearcoat:1,transmission:.3,thickness:.01}));gb.position.set(-.05,-.036,-.02);gb.scale.set(1,.8,1.5);world.add(gb);
+   const L=new THREE.Group();const ll=new THREE.Mesh(blob({r:[.04,.013,.075],seed:24,amp:.06,cf:5,col:(c,t)=>mixc(c,0x5c1b13,0x3d100b,t)}),tissue('liver',{r:.24,cc:1,bs:.8}));ll.castShadow=ll.receiveShadow=true;L.add(ll);
+   const ms=new THREE.Mesh(blob({r:[.028,.022,.03],seed:25,amp:.25,f:3.5,cf:8,col:(c,t)=>{mixc(c,0xd8b59a,0xb98d74,t);if(t<.38)c.lerp(C2.set(0x7a2c22),.6)}}),tissue('capsule',{r:.35,bs:2.5}));ms.position.set(.008,.012,.03);ms.castShadow=true;L.add(ms);
+   L.position.set(.018,-.04,-.03);L.rotation.y=.35;O.dL=V(-Math.sin(.35),0,-Math.cos(.35));world.add(L);reg(L,'livermass');O.L=L;
+   O.ped=new THREE.Mesh(new THREE.CylinderGeometry(.009,.011,.03,16),tissue(null,{r:.3}));O.ped.geometry.setAttribute('color',new THREE.Float32BufferAttribute(new Array(O.ped.geometry.attributes.position.count*3).fill(0).map((_,i)=>[.45,.08,.06][i%3]),3));O.ped.quaternion.setFromUnitVectors(V(0,1,0),O.dL);O.ped.position.copy(L.position).addScaledVector(O.dL,.074).add(V(0,-.002,0));world.add(O.ped);reg(O.ped,'pedicle')},
+  steps:()=>[
+   skinCutStep({title:'Incisione cutanea craniale',how:'Bisturi lungo la linea viola, dallo xifoide verso l\'ombelico.',why:'Il fegato sta sotto l\'arcata costale: serve un accesso craniale ampio.',path:line([0,-.15],[0,.09],28)}),
+   deepCutStep({title:'Apri la linea alba',how:'Incidi la fascia bianca e prolunga con le Metzenbaum.',why:'Accesso alla cavità peritoneale.'}),
+   retractStep({title:'Divaricatore di Balfour',how:'Clicca sulla ferita con il divaricatore.',why:'Esposizione del fegato.',hw:.055}),
+   {t:'click',title:'Esponi il lobo malato',how:'Con una garza umida sposta lateralmente i lobi sani.',why:'Le garze laparotomiche proteggono i lobi sani e liberano il campo.',tools:['garza'],target:()=>O.lobes,stim:.2,
+    act:()=>{O.lobes.forEach((l,i)=>{const x0=l.position.x;animate(900,t=>{l.position.x=x0-.022*sm(t)})});setTimeout(next,950);return 'async'}},
+   {t:'click',title:'Legatura alla base del lobo',how:'Con il portaaghi clicca sul peduncolo del lobo (la banda alla base) per stringere una legatura a ghigliottina.',why:'La legatura comprime vasi e dotti biliari del lobo: il parenchima a valle diventa scuro.',tools:['porta'],target:()=>[O.ped],stim:.4,
+    act:()=>{const r=new THREE.Mesh(new THREE.TorusGeometry(.011,.0008,8,32),new THREE.MeshStandardMaterial({color:0x2a52c9}));r.position.copy(O.ped.position);r.quaternion.setFromUnitVectors(V(0,0,1),O.dL);world.add(r);O.L.traverse(m=>{if(m.isMesh)m.material.color.multiplyScalar(.6)});log('Lobo ischemico dopo la legatura');return true}},
+   {t:'path',title:'Seziona il lobo',how:'Con le Metzenbaum taglia il parenchima lungo la linea, 5–8 mm a valle della legatura.',why:'Lasciare un margine evita che la legatura scivoli.',tools:['metz','bisturi'],target:()=>[O.L.children[0]],need:.75,stim:.3,
+    guide:()=>{const a=[];O.L.updateMatrixWorld(true);for(let i=0;i<18;i++){const t=i/17;a.push(O.L.localToWorld(V(lerp(-.032,.032,t),.03,-.048)))}return projPts(O.L.children[0],a)},
+    finish:()=>{O.stump=[V(-.014,.012,-.056),V(.014,.012,-.056)].map(p=>addBleed(O.L.localToWorld(p),5,{id:'stump'}))}},
+   {t:'click',title:'Rimuovi il lobo con la massa',how:'Solleva il pezzo con la pinza Adson.',why:'Il campione va all\'istologia con margini integri.',tools:['adson'],target:()=>[O.L],act:()=>{fadeOut(O.L,1500,.14,next);return 'async'}},
+   {t:'spots',title:'Emostasi del moncone',how:'Coagula con l\'elettrobisturi o tampona con la garza i punti che sanguinano sul moncone.',why:'Il fegato sanguina facilmente: controlla bene prima di chiudere.',tools:['elettro','garza'],spots:()=>O.stump},
+   closeStep({})]},
+
+/* ---------------- CASE 3: massa atrio destro ---------------- */
+ hrt:{name:'Massa all\'atrio destro: auricolectomia',sp:'cane',kg:32,desc:'Cane, 32 kg. Emangiosarcoma dell\'auricola destra. Toracotomia al 5° spazio intercostale destro.',tag:'Toracotomia · aritmie',loss:250,
+  cam:[V(.02,.4,.15),V(0,-.04,0)],
+  build(){const H=(x,z)=>.03*Math.pow(Math.max(0,1-(x/.27)**2-(z/.24)**2),.6)+.0025*Math.sin(z*90)*Math.max(0,1-(x/.2)**2)+.0012*(fbm3(x*40,0,z*40,5)-.5);
+   O.skin=buildSkin(.44,.4,H);world.add(O.skin);reg(O.skin,'skin');drapes([.16,.1],H);dish(.16,.09,.14,-.014,0xb4686a,0x9c4e52);O.floorY=-.09;
+   const lung=(x,z,r,seed)=>{const m=new THREE.Mesh(blob({r,seed,amp:.06,cf:6,col:(c,t)=>mixc(c,0xe8a3a3,0xc97b80,t)}),tissue('lung',{r:.45,cc:.5,sheen:.5}));m.position.set(x,-.04,z);m.castShadow=m.receiveShadow=true;world.add(m);return m};
+   O.lungs=[lung(-.04,-.075,[.07,.02,.04],31),lung(-.02,.0,[.05,.018,.035],32),lung(-.03,.08,[.08,.022,.045],33)];O.lungM=O.lungs[1];reg(O.lungM,'lung');
+   const hg=new THREE.Group();const heart=new THREE.Mesh(blob({r:[.045,.04,.055],seed:41,amp:.05,cf:5,col:(c,t,v)=>{mixc(c,0x7a1c1f,0x5c1215,t);const gr=Math.abs(v.x*.8+v.z*.6);if(gr<.07||v.y>.8)c.lerp(C2.set(0xe0bf72),.75)}}),tissue('muscle',{r:.3,cc:1}));heart.castShadow=true;hg.add(heart);
+   const au=new THREE.Group();const aum=new THREE.Mesh(blob({r:[.018,.012,.024],seed:42,amp:.12,cf:6,col:(c,t)=>mixc(c,0x6a1824,0x4e0f19,t)}),tissue('capsule',{r:.3,cc:1}));au.add(aum);
+   const ms=new THREE.Mesh(blob({r:[.02,.018,.02],seed:43,amp:.3,f:3,cf:8,col:(c,t)=>{mixc(c,0x3c0a1e,0x1d0410,t);if(t>.6)c.lerp(C2.set(0x8a3a55),.5)}}),tissue('capsule',{r:.25,bs:2.5}));ms.position.set(.004,.008,-.018);au.add(ms);
+   au.position.set(-.01,.042,-.012);au.rotation.x=.25;hg.add(au);O.au=au;O.aum=aum;
+   const ao=tube([[.0,.035,-.03],[.01,.06,-.04],[.03,.065,-.02]],.009,(c,t)=>mixc(c,0xe8d7c8,0xd7bfae,t),tissue(null,{r:.35}));hg.add(ao);
+   hg.position.set(-.005,-.078,.0);world.add(hg);O.heart=hg;reg(au,'auricle');
+   const pc=new THREE.Mesh(new THREE.SphereGeometry(.068,64,48),new THREE.MeshPhysicalMaterial({color:0xf3ddd2,roughness:.25,clearcoat:1,transmission:.55,thickness:.002,transparent:true,opacity:.8,side:THREE.DoubleSide,alphaTest:.5}));
+   const ac=document.createElement('canvas');ac.width=ac.height=512;const ax=ac.getContext('2d');ax.fillStyle='#fff';ax.fillRect(0,0,512,512);const at=new THREE.CanvasTexture(ac);pc.material.alphaMap=at;pc.userData={ac,ax,at};
+   pc.scale.set(1,.85,1.12);pc.position.copy(hg.position).add(V(0,.008,-.004));world.add(pc);reg(pc,'pericardium');O.pc=pc;
+   O.nerve=tube([[-.07,-.04,.03],[-.03,-.016,.028],[.02,-.017,.03],[.07,-.05,.032]],.0011,(c,t)=>mixc(c,0xf4f1e6,0xe5dcc8,t),tissue(null,{r:.3}),{seg:60,rs:8});world.add(O.nerve);reg(O.nerve,'nerve',{hazard:true,label:'nervo frenico'})},
+  steps:()=>[
+   skinCutStep({title:'Incisione al 5° spazio intercostale',how:'Bisturi lungo la linea viola, parallela alle coste, dal dorso verso lo sterno.',why:'Il 4°–5° spazio destro dà accesso diretto all\'atrio e all\'auricola destra.',path:line([-.13,0],[.13,0],30,t=>.004*Math.sin(t*3))}),
+   deepCutStep({title:'Seziona i muscoli intercostali',how:'Con le Metzenbaum apri i muscoli e la pleura sul fondo della ferita. Prima di entrare: il paziente ha bisogno di ventilazione meccanica.',why:'Aprendo la pleura i polmoni collassano: senza IPPV il paziente non ventila più.',floor:0x8a2019,
+    after:()=>{P.thorax=true;log('Torace aperto: pneumotorace aperto',P.vent==='ippv'?'':'e');if(P.vent!=='ippv')err('Torace aperto senza ventilazione meccanica: il paziente non ventila. Passa a IPPV.')}}),
+   retractStep({title:'Divaricatore di Finochietto',how:'Clicca sulla ferita con il divaricatore e apri gradualmente le coste.',why:'Aprire piano evita fratture costali.',hw:.05,thor:true,depth:.036}),
+   {t:'click',title:'Sposta il lobo medio del polmone',how:'Con una garza umida allontana il lobo polmonare medio che copre il pericardio.',why:'Mai afferrare il polmone con le pinze: si lacera.',tools:['garza'],target:()=>[O.lungM],stim:.2,
+    act:()=>{const l=O.lungM,p0=l.position.clone();l.userData.moved=true;animate(1000,t=>{l.position.set(p0.x-.03*sm(t),p0.y+.004*sm(t),p0.z+.045*sm(t));l.scale.setScalar(1-.25*sm(t))},next);return 'async'}},
+   {t:'path',title:'Apri il pericardio',how:'Con le Metzenbaum incidi il pericardio lungo la linea viola, ventralmente al nervo frenico (il filo bianco).',why:'Ledere il nervo frenico paralizza metà diaframma.',tools:['metz'],target:()=>[O.pc],need:.8,stim:.3,
+    guide:()=>{const a=[];for(let i=0;i<20;i++){const t=i/19;a.push(V(lerp(-.05,.045,t),0,-.012+.004*Math.sin(t*3)))}return projPts(O.pc,a)},
+    finish:(s)=>{const {ax,at}=O.pc.userData;ax.fillStyle='#000';for(const q of s.wpts){const lp=O.pc.worldToLocal(q.p.clone()).normalize(),u=((Math.atan2(lp.z,-lp.x)/(2*Math.PI))%1+1)%1,v=Math.acos(clamp(lp.y,-1,1))/Math.PI;ax.beginPath();ax.ellipse(u*512,v*512,30,46,0,0,Math.PI*2);ax.fill()}ax.fillRect(0,0,512,200);at.needsUpdate=true;
+     const pf=addBleed(V(0,-.03,-.01),40,{id:'pfl'});setTimeout(()=>pf.on=false,3000);P.manip=.3}},
+   {t:'click',title:'Clampa la base dell\'auricola',how:'Applica il clamp di Satinsky alla base dell\'auricola destra, sotto la massa.',why:'Il clamp tangenziale esclude l\'auricola senza fermare il ritorno venoso. Manipolare il cuore provoca aritmie: tieni pronta la lidocaina.',tools:['satinsky'],target:()=>[O.au],stim:.6,
+    act:()=>{const cl=new THREE.Group(),m=steelMat();const j=new THREE.Mesh(new THREE.TorusGeometry(.024,.0016,8,40,Math.PI*.9),m);cl.add(j);const j2=j.clone();j2.position.y=.003;cl.add(j2);const h=new THREE.Mesh(new THREE.CylinderGeometry(.002,.002,.12,10),m);h.position.set(.05,.05,0);h.rotation.z=-.8;cl.add(h);
+     const hp=new THREE.Mesh(new THREE.SphereGeometry(.02,12,8),new THREE.MeshBasicMaterial({colorWrite:false,depthWrite:false}));cl.add(hp);cl.position.copy(O.au.getWorldPosition(V())).add(V(0,-.004,.012));cl.rotation.set(-.3,.2,0);world.add(cl);O.clamp=cl;reg(cl,'clamp');P.manip=1;log('Clamp di Satinsky applicato');return true}},
+   {t:'path',title:'Asporta l\'auricola con la massa',how:'Con le Metzenbaum taglia lungo la linea, 2–3 mm sopra il clamp.',why:'Lasciare tessuto sopra il clamp permette di suturare senza che il moncone sfugga.',tools:['metz'],target:()=>[O.aum],need:.75,stim:.4,
+    guide:()=>{const c=O.au.getWorldPosition(V()),a=[];for(let i=0;i<14;i++){const t=i/13;a.push(V(c.x+lerp(-.016,.016,t),c.y,c.z+.004))}return projPts(O.aum,a)},
+    finish:()=>{O.cut=true}},
+   {t:'click',title:'Rimuovi il pezzo',how:'Solleva auricola e massa con la pinza Adson.',why:'Campione per l\'istologia.',tools:['adson'],target:()=>[O.au],act:()=>{const wp=O.au.getWorldPosition(V());O.au.removeFromParent();O.au.position.copy(wp);world.add(O.au);fadeOut(O.au,1300,.12,next);return 'async'}},
+   {t:'path',title:'Sutura il moncone sopra il clamp',how:'Con il portaaghi ripassa lungo il moncone: sutura continua a materassaio, poi sopraggitto.',why:'Due strati di sutura prima di togliere il clamp.',tools:['porta'],target:()=>[O.clamp.children[0],O.clamp.children[1],O.heart.children[0]],need:.75,stim:.3,
+    guide:()=>{const c=O.clamp.position,a=[];for(let i=0;i<12;i++){const t=i/11;a.push({p:V(c.x+lerp(-.018,.018,t),c.y+.006,c.z+.002),n:V(0,1,0)})}return a},
+    finish:(s)=>{for(let i=1;i<s.guidePts.length-1;i+=2){const q=s.guidePts[i].p;stitch(q,V(0,1,0),V(1,0,0),.005)}}},
+   {t:'click',title:'Rilascia il clamp',how:'Clicca sul clamp con il Satinsky per aprirlo lentamente.',why:'Rilascio graduale: controlla che la sutura tenga.',tools:['satinsky'],target:()=>[O.clamp],
+    act:()=>{fadeOut(O.clamp,900,.05,()=>{P.manip=.1;next()});return 'async'}},
+   closeStep({title:'Chiudi il torace',how:'Portaaghi lungo l\'incisione: suture pericostali, muscoli e cute. Il drenaggio toracico è posizionato.',why:'Dopo la chiusura si evacua l\'aria residua dal drenaggio.'})]},
+
+/* ---------------- CASE 4: massa sublinguale (gatto) ---------------- */
+ sub:{name:'Massa sublinguale: escissione',sp:'gatto',kg:4.5,desc:'Gatto, 4,5 kg. Massa ulcerata sotto la lingua (sospetto carcinoma squamocellulare). Paziente intubato in decubito dorsale, bocca aperta.',tag:'Chirurgia orale · paziente piccolo',temp:37.9,vap:2.2,
+  cam:[V(.0,.085,-.07),V(0,-.004,.008)],near:true,
+  build(){const U=[];for(let i=0;i<=40;i++){const a=Math.PI*(i/40);U.push(V(-.016*Math.cos(a),-.002,-.035*Math.sin(a)+.025))}
+   const jaw=tube(U,.0055,(c,t)=>mixc(c,0xd98d8f,0xc06f74,t),tissue('mucosa',{r:.3}),{seg:120,rs:16,cf:200});world.add(jaw);
+   const toothM=new THREE.MeshPhysicalMaterial({color:0xf1ead8,roughness:.25,clearcoat:.6});
+   for(let i=2;i<=38;i+=3){const a=Math.PI*(i/40),big=i===8||i===32,inc=i>14&&i<26;const tt=new THREE.Mesh(new THREE.ConeGeometry(big?.0022:inc?.0008:.0014,big?.012:inc?.003:.004,12),toothM);tt.position.set(-.016*Math.cos(a),.003+(big?.005:.001),-.035*Math.sin(a)+.025);tt.rotation.x=big?-.15:0;tt.castShadow=true;world.add(tt)}
+   const sh=new THREE.Shape();sh.moveTo(U[0].x,-U[0].z);U.forEach(p=>sh.lineTo(p.x,-p.z));const fg=new THREE.ShapeGeometry(sh,40);fg.rotateX(-Math.PI/2);
+   const fp=fg.attributes.position,fc=new Float32Array(fp.count*3),c=new THREE.Color();for(let i=0;i<fp.count;i++){const x=fp.getX(i),z=fp.getZ(i);fp.setY(i,-.006+.0015*fbm3(x*300,0,z*300,3));mixc(c,0xd88d93,0xbf6e78,fbm3(x*200,1,z*200,4));fc.set([c.r,c.g,c.b],i*3)}
+   fg.setAttribute('color',new THREE.BufferAttribute(fc,3));fg.computeVertexNormals();const floor=new THREE.Mesh(fg,tissue('mucosa',{r:.28,side:THREE.DoubleSide}));floor.receiveShadow=true;world.add(floor);reg(floor,'floor');O.floor=floor;O.floorY=-.03;
+   O.car=[V(-.003,-.0052,-.002),V(.003,-.0052,-.002)];O.car.forEach(p=>{const m=new THREE.Mesh(new THREE.SphereGeometry(.0012,12,8),tissue(null,{r:.3}));m.geometry.setAttribute('color',new THREE.Float32BufferAttribute(new Array(m.geometry.attributes.position.count*3).fill(0).map((_,i)=>[.85,.5,.52][i%3]),3));m.position.copy(p);world.add(m)});
+   const fr=new THREE.Mesh(new THREE.PlaneGeometry(.0012,.012),tissue(null,{side:THREE.DoubleSide}));fr.geometry.setAttribute('color',new THREE.Float32BufferAttribute(new Array(12).fill(0).map((_,i)=>[.82,.48,.5][i%3]),3));fr.position.set(0,-.003,.006);fr.rotation.set(Math.PI/2,Math.PI/2,0);world.add(fr);
+   const mass=new THREE.Mesh(blob({r:[.005,.0035,.006],seed:51,amp:.3,f:3,cf:9,col:(c,t)=>{mixc(c,0xc9707a,0xa8505c,t);if(t>.6)c.lerp(C2.set(0xf0e0c8),.7);if(t<.3)c.lerp(C2.set(0x6a1018),.5)}}),tissue('papillae',{r:.4,bs:2}));
+   mass.position.set(.0068,-.0045,.006);mass.castShadow=true;world.add(mass);reg(mass,'mass');O.mass=mass;
+   const tg=new THREE.Group();const tm=new THREE.Mesh(blob({r:[.0095,.005,.017],seed:52,amp:.04,cf:6,warp:(x,y,z)=>[x,y-.004*Math.pow(Math.max(0,-z/.017),2),z],col:(c,t,v)=>{mixc(c,0xe39aa0,0xcf7c86,t);if(v.y>.3&&v.z>-.2)c.lerp(C2.set(0xf2d6d6),.35)}}),tissue('papillae',{r:.5,cc:.6,bs:1.4,sheen:.4}));
+   tm.position.z=-.016;tm.castShadow=tm.receiveShadow=true;tg.add(tm);tg.position.set(0,.0005,.027);world.add(tg);reg(tg,'tongue');O.tongue=tg;
+   const et=tube([[0,.004,.016],[0,.007,.03],[.001,.018,.05],[.003,.04,.07]],.0035,(c,t)=>c.setRGB(.85,.9,.92),new THREE.MeshPhysicalMaterial({color:0xeef6f8,roughness:.08,transmission:.85,thickness:.002,transparent:true,opacity:.75}),{seg:60});world.add(et);
+   const fm=tex('fur').map.clone(),fb=tex('fur').bump.clone();fm.repeat.set(3,3);fb.repeat.set(3,3);fm.needsUpdate=fb.needsUpdate=true;const fur=new THREE.Mesh(new THREE.RingGeometry(.026,.085,64,8),new THREE.MeshStandardMaterial({map:fm,bumpMap:fb,bumpScale:2,roughness:.95}));const ph=new THREE.Mesh(new THREE.CircleGeometry(.03,48),new THREE.MeshStandardMaterial({color:0x3a0c10,roughness:.6}));ph.rotation.x=-Math.PI/2;ph.position.set(0,-.012,.008);world.add(ph);fur.rotation.x=-Math.PI/2;fur.position.set(0,-.003,.008);fur.scale.set(1,1.25,1);world.add(fur);
+   const lip=tube(U.map(p=>p.clone().multiplyScalar(1.22).add(V(0,.0,-.004))),.0035,(c,t)=>mixc(c,0x2a2020,0x3c2a2a,t),tissue(null,{r:.5,cc:.3}),{seg:80});world.add(lip);
+   const gag=tube([[-.02,.012,-.012],[-.018,.03,-.0],[.018,.03,-.0],[.02,.012,-.012]],.0009,(c)=>c.setRGB(.8,.8,.82),steelMat(),{seg:40,rs:8});world.add(gag);
+   const dr=new THREE.Mesh(new THREE.RingGeometry(.07,.4,64),new THREE.MeshPhysicalMaterial({map:tex('drape').map,roughness:.9,sheen:.6,sheenColor:new THREE.Color(.4,.7,.7)}));dr.rotation.x=-Math.PI/2;dr.position.y=.002;world.add(dr);
+   controls.minDistance=.035;controls.maxDistance=.3},
+  steps:()=>[
+   {t:'click',title:'Solleva la lingua',how:'Afferra delicatamente la lingua con la pinza Adson e sollevala.',why:'Così esponi il pavimento della bocca, le caruncole salivari e la massa.',tools:['adson'],target:()=>[O.tongue],stim:.2,
+    act:()=>{animate(1100,t=>{O.tongue.rotation.set(.32*sm(t),.5*sm(t),0);O.tongue.position.y=.0005+.004*sm(t)},next);return 'async'}},
+   {t:'path',title:'Incidi la mucosa con margine',how:'Con il bisturi segui l\'anello viola attorno alla massa, lasciando qualche millimetro di margine. Evita le caruncole salivari (i due puntini al centro).',why:'Un margine adeguato riduce le recidive; ledere i dotti salivari crea una ranula.',tools:['bisturi','elettro'],target:()=>[O.floor,O.mass],need:.8,stim:.5,
+    guide:()=>{const c=O.mass.position,a=[];for(let i=0;i<=28;i++){const t=i/28*Math.PI*2;a.push(V(c.x+.0082*Math.cos(t),0,c.z+.0092*Math.sin(t)))}return projPts([O.floor,O.mass],a)},
+    check:(h)=>{if(O.car.some(p=>p.distanceTo(h.point)<.0028)&&!O.ductHit){O.ductHit=true;err('Hai inciso vicino alla caruncola: possibile lesione del dotto salivare.')}},
+    finish:(s)=>{O.loop=s.guidePts;O.bl=[0,9,18].map(k=>s.guidePts[k%s.guidePts.length].p).map(p=>addBleed(p,1.2,{id:'or'}))}},
+   {t:'spots',title:'Coagula i vasi sanguinanti',how:'Con l\'elettrobisturi tocca i tre punti che sanguinano lungo l\'incisione.',why:'Nel gatto anche pochi ml contano: 4,5 kg hanno circa 270 ml di sangue in tutto.',tools:['elettro'],spots:()=>O.bl},
+   {t:'path',title:'Disseca sotto la massa',how:'Con le Metzenbaum ripassa lungo l\'incisione per staccare la massa dai tessuti profondi.',why:'Dissezione smussa e tagliente sotto il piano della lesione.',tools:['metz'],target:()=>[O.floor,O.mass],need:.75,stim:.4,guide:()=>O.loop},
+   {t:'click',title:'Rimuovi la massa',how:'Solleva la massa con la pinza Adson.',why:'Il campione va orientato per l\'istologia dei margini.',tools:['adson'],target:()=>[O.mass],
+    act:()=>{const d=new THREE.Mesh(new THREE.CircleGeometry(.012,40),tissue('muscle',{r:.3}));d.geometry.setAttribute('color',new THREE.Float32BufferAttribute(new Array(d.geometry.attributes.position.count*3).fill(0).map((_,i)=>[.42,.06,.06][i%3]),3));d.scale.set(.95,1.1,1);d.rotation.x=-Math.PI/2;d.position.copy(O.mass.position).setY(-.0047);world.add(d);reg(d,'defect');O.defect=d;fadeOut(O.mass,1100,.03,next);return 'async'}},
+   {t:'path',title:'Sutura la mucosa',how:'Con il portaaghi chiudi il difetto lungo la linea: sutura semplice continua con filo riassorbibile.',why:'Chiudere senza tensione: la mucosa orale guarisce rapidamente.',tools:['porta'],target:()=>[O.defect,O.floor],need:.8,stim:.2,
+    guide:()=>{const c=O.defect.position,a=[];for(let i=0;i<14;i++){const t=i/13;a.push({p:V(c.x,c.y+.0006,c.z+lerp(-.012,.012,t)),n:V(0,1,0)})}return a},
+    finish:(s)=>{animate(800,t=>O.defect.scale.set(.95*(1-.85*sm(t)),1.1,1));for(let i=1;i<s.guidePts.length-1;i+=2)stitch(s.guidePts[i].p,V(0,1,0),V(0,0,1),.004,0x7a4fb0)}}]}
+};
+
+/* vessel sealing */
+function sealAt(v,pt){const cv=v.userData.curve;let bt=0,bd=9;for(let i=0;i<=60;i++){const d=cv.getPointAt(i/60).distanceTo(pt);if(d<bd){bd=d;bt=i/60}}
+ const p=cv.getPointAt(bt),tg=cv.getTangentAt(bt);const r=new THREE.Mesh(new THREE.CylinderGeometry(.0042,.0042,.006,16),new THREE.MeshPhysicalMaterial({color:0xcdb991,roughness:.55,clearcoat:.3}));r.position.copy(p);r.quaternion.setFromUnitVectors(V(0,1,0),tg);world.add(r);
+ v.userData.sealed=true;v.userData.hazard=false;smoke(p);sizzle();for(const b of bleeds)if(b.vessel===v){b.on=false}log(`Sigillata ${v.userData.label}`)}
+
+/* ================= STEP ENGINE ================= */
+let stroke=null,holding=null;
+function cur(){return steps[SI]}
+function startStep(){const s=cur();if(!s){finish(false);return}s.prog=0;s.cov=null;s.hits=[];
+ if(s.enter)s.enter();
+ if(s.t==='path'){s.guidePts=s.guide(s)||[];s.cov=new Array(s.guidePts.length).fill(null);showGuide(s.guidePts)}else showGuide(null);
+ if(s.t==='spots'){s.list=s.spots().filter(Boolean);s.left=s.list.length}
+ if(s.t==='multi')s.left=s.items().filter(v=>!v.userData.sealed).length;
+ setHL(s.t==='spots'?[]:s.t==='multi'?s.items():s.target?(s.target()||[]):[]);showStep()}
+function showStep(){const s=cur();if(!s)return;$('stepc').hidden=false;$('stN').textContent=`Fase ${SI+1} di ${steps.length}`;$('stT').textContent=s.title;
+ const tl=s.tools.map(t=>TN[t]).join(' o ');$('stH').textContent=hints||s.help?`${s.how} (${tl})`:'Consigli disattivati: scegli tu strumento e punto. Usa “Aiuto su questa fase” se ti blocchi.';$('stW').textContent=hints||s.help?s.why:'';$('stP').style.width=Math.round((s.prog||0)*100)+'%'}
+function next(){const s=cur();if(!s)return;guideMesh.count=0;setHL([]);log(`✓ ${s.title}`);SI++;if(SI>=steps.length){setTimeout(()=>finish(false),900);$('stP').style.width='100%';return}startStep()}
+function wrongTool(s){const tl=s.tools.map(t=>TN[t]).join(' o ');err(hints?`Strumento non adatto: qui serve ${tl}.`:'Strumento non adatto in questa fase.')}
+function tgMeshes(s){const tm=[];const t=s.t==='multi'?s.items():s.target?s.target():[];(t||[]).forEach(o=>o.traverse(m=>{if(m.isMesh)tm.push(m)}));return tm}
+function isTarget(s,h){if(!h)return false;const tg=s.t==='multi'?s.items():s.target?s.target():[];if(tg===null)return true;let o=h.object;while(o){if(tg.includes(o))return true;o=o.parent}return false}
+function hazardCheck(h){if(!h||!CUT.includes(tool))return;const o=h.object.userData.root||h.object;if(!o.userData.hazard||o.userData.hit)return;o.userData.hit=true;
+ if(o.userData.part==='vessel'){const b=addBleed(h.point,o.userData.art?140:70,{art:o.userData.art,n:V(0,1,0)});b.vessel=o;b.hem=true;err(`Hai reciso un${o.userData.label==='arteria'?'\'arteria':'a vena'} non sigillata! Emorragia: clampa con la pinza emostatica, poi sigilla.`)}
+ if(o.userData.part==='nerve')err('Nervo frenico lesionato: paralisi dell\'emidiaframma.')}
+function onDown(e){if(!running||paused||P.arrest)return;if(e.button!==0)return;if(tool==='mano')return;const s=cur();if(!s)return;let h=pick(e);if(!h)return;
+ renderer.domElement.setPointerCapture(e.pointerId);
+ // hemorrhage clamp handling anywhere
+ const hem=bleeds.find(b=>b.on&&b.hem&&b.p.distanceTo(h.point)<.018);if(hem&&tool==='kelly'){hem.on=false;const k=new THREE.Mesh(new THREE.TorusGeometry(.006,.0012,8,20,Math.PI),steelMat());k.position.copy(hem.p);world.add(k);hem.clampM=k;log('Vaso emorragico clampato');toast('Emorragia controllata. Ora sigilla il vaso.');return}
+ if(hem&&!hem.on&&tool==='ligasure'&&hem.vessel){hem.clampM&&hem.clampM.removeFromParent();sealAt(hem.vessel,hem.p);return}
+ hazardCheck(h);
+ if(s.t==='path'){if(!isTarget(s,h)&&s.target()!==null){const h2=pick(e,tgMeshes(s));if(h2)h=h2}if(!s.tools.includes(tool)){if(isTarget(s,h))wrongTool(s);return}if(!isTarget(s,h)){if(hints)toast('Inizia il gesto sul bersaglio evidenziato.','w');return}stroke={s};addPt(s,h);return}
+ if(s.t==='hold'){if(!s.tools.includes(tool)){if(isTarget(s,h))wrongTool(s);return}if(isTarget(s,h))holding={s,e}}
+ if(s.t==='click'){if(!isTarget(s,h)){const tm=[];(s.target()||[]).forEach(o=>o.traverse(m=>{if(m.isMesh)tm.push(m)}));const h2=pick(e,tm);if(!h2)return;h=h2}if(!s.tools.includes(tool)){wrongTool(s);return}const r=s.act(h,s);if(r===false)return;P.stim+=s.stim||0;if(r!=='async')next();else{setHL([]);s.busy=true}}
+ if(s.t==='multi'){if(!isTarget(s,h))return;if(!s.tools.includes(tool)){if(!CUT.includes(tool))wrongTool(s);return}if(s.act(h,s)){s.left=s.items().filter(v=>!v.userData.sealed).length;const n=s.items().length;s.prog=1-s.left/n;showStep();setHL(s.items().filter(v=>!v.userData.sealed));if(!s.left){s.done&&s.done();next()}}}
+ if(s.t==='spots'){const rc=renderer.domElement.getBoundingClientRect(),sd=b=>{const q=b.p.clone().project(camera);return Math.hypot(rc.left+(q.x+1)/2*rc.width-e.clientX,rc.top+(1-q.y)/2*rc.height-e.clientY)};const sp=s.list.filter(b=>b.on&&sd(b)<30).sort((a,b)=>sd(a)-sd(b))[0];if(!sp)return;if(!s.tools.includes(tool)){wrongTool(s);return}sp.on=false;if(tool==='elettro'){smoke(sp.p);sizzle()}s.left--;s.prog=1-s.left/s.list.length;showStep();if(!s.left)next()}}
+function addPt(s,h){const q={p:h.point.clone(),n:h.wn};s.hits.push(q);addCutMark(q.p,q.n,CASE.near?.0005:.0011);if(s.check)s.check(h);
+ const tol=CASE.near?.0035:.011;const dd=(a,b)=>s.flat?Math.hypot(a.x-b.x,a.z-b.z):a.distanceTo(b);s.guidePts.forEach((g,i)=>{if(dd(g.p,q.p)<tol){if(!s.cov[i]||dd(s.cov[i].p,g.p)>dd(q.p,g.p))s.cov[i]=q}});
+ s.prog=s.cov.filter(Boolean).length/s.cov.length;$('stP').style.width=Math.round(s.prog*100)+'%';P.stim=Math.max(P.stim,(s.stim||.3)*.8)}
+function onMove(e){if(stroke){const s=stroke.s;let h=pick(e);if(h)hazardCheck(h);if((!h||!isTarget(s,h))&&s.target()!==null)h=pick(e,tgMeshes(s));if(!h||!isTarget(s,h))return;const l=s.hits[s.hits.length-1];if(l&&l.p.distanceTo(h.point)<(CASE.near?.0007:.002))return;addPt(s,h)}if(holding)holding.e=e}
+function onUp(){if(stroke){const s=stroke.s;stroke=null;if(s.prog>=s.need){s.wpts=s.guidePts.map((g,i)=>s.cov[i]?{p:s.cov[i].p.clone().lerp(g.p,.35),n:g.n}:g);cutMesh.count=0;s.finish&&s.finish(s);next()}else if(s.prog>.05&&hints)toast(`Incisione incompleta (${Math.round(s.prog*100)}%): continua lungo la linea.`,'w')}holding=null}
+renderer.domElement.addEventListener('pointerdown',onDown);addEventListener('pointermove',onMove);addEventListener('pointerup',onUp);addEventListener('pointercancel',onUp);
+
+/* ================= FLOW ================= */
+let caseSel='emo';
+$('cases').innerHTML=Object.entries(CASES).map(([k,c])=>`<button class="cs${k===caseSel?' on':''}" data-c="${k}" type="button"><em>${c.tag}</em><b>${c.name}</b><span>${c.desc}</span></button>`).join('');
+$('cases').onclick=e=>{const b=e.target.closest('.cs');if(!b)return;caseSel=b.dataset.c;for(const x of $('cases').children)x.classList.toggle('on',x===b)};
+function clearWorld(){scene.remove(world);world.traverse(o=>{if(o.geometry)o.geometry.dispose()});world=new THREE.Group();scene.add(world);interact.length=0;O={};bleeds=[];drops.length=0;cutMesh.count=0;guideMesh.count=0;anims.length=0;cavLight.intensity=0;hl=[];
+ for(const s of smokes)s.s.removeFromParent();smokes.length=0;controls.minDistance=.12;controls.maxDistance=1.2}
+function startCase(k){clearWorld();CASE=CASES[k];simT=0;errors=[];helpUsed=0;ended=false;$('log').innerHTML='';
+ initPhys(CASE);CASE.build();world.traverse(m=>{if(m.isMesh&&!m.userData.part){m.userData.part='tessuto';interact.push(m)}});if(O.skin)skinHoles();camera.position.copy(CASE.cam[0]);controls.target.copy(CASE.cam[1]);camera.near=CASE.near?.002:.005;camera.updateProjectionMatrix();controls.update();
+ lamp.target.position.copy(CASE.cam[1]);lamp2.target.position.copy(CASE.cam[1]);
+ $('caseName').textContent=CASE.name;$('patient').textContent=`${CASE.sp==='cane'?'Cane':'Gatto'} · ${fmt(CASE.kg,CASE.kg%1?1:0)} kg`;
+ steps=CASE.steps();SI=0;nextBeat=0;lastBeat=-9;startStep();running=true;paused=false;$('pauseB').textContent='Pausa';setTool('mano');log(`Inizio: ${CASE.name}`);uiTick()}
+$('goB').onclick=()=>{hints=$('optHint').checked;audioOn=$('optAud').checked;try{AC=AC||new (window.AudioContext||window.webkitAudioContext)();AC.resume()}catch(e){}
+ hintUI();audUI();$('menu').hidden=true;startCase(caseSel)};
+$('menuB').onclick=()=>{paused=true;$('menu').hidden=false};
+function hintUI(){$('hintB').textContent='Consigli: '+(hints?'sì':'no');$('hintB').classList.toggle('on',hints);$('hintB').setAttribute('aria-pressed',hints)}
+function audUI(){$('audB').textContent='Audio: '+(audioOn?'sì':'no');$('audB').classList.toggle('on',audioOn)}
+$('hintB').onclick=()=>{hints=!hints;hintUI();const s=cur();if(s){showGuide(s.t==='path'?s.guidePts:null);setHL(s.t==='multi'?s.items():s.target?(s.target()||[]):[]);showStep()}};
+$('helpB').onclick=()=>{const s=cur();if(!s||!running)return;s.help=true;helpUsed++;showStep();toast(`${s.how} (${s.tools.map(t=>TN[t]).join(' o ')})`)};
+$('audB').onclick=()=>{audioOn=!audioOn;audUI();try{AC=AC||new AudioContext();AC.resume()}catch(e){}};
+$('spdB').onclick=()=>{speed=speed===1?2:speed===2?4:1;$('spdB').textContent='Tempo ×'+speed;$('spdB').classList.toggle('on',speed>1)};
+$('pauseB').onclick=()=>{if(!running)return;paused=!paused;$('pauseB').textContent=paused?'Riprendi':'Pausa';$('pauseB').classList.toggle('on',paused)};
+
+function finish(dead){if(ended)return;ended=true;running=false;const dur=simT,lossPct=P.loss/P.BV*100;const unresolved=bleeds.filter(b=>b.hem&&b.clampM&&b.vessel&&!b.vessel.userData.sealed).length;
+ const grade=dead?'Paziente deceduto':errors.length===0&&P.min.map>=60&&P.min.spo2>=93?'Ottimo':errors.length<=2&&P.min.map>=50?'Buono, con margini di miglioramento':'Da ripetere';
+ const items=[['Esito',dead?'Decesso':'Concluso'],['Durata',clockS(dur)],['Perdita ematica',`${fmt(P.loss)} ml`],['% volemia',`${fmt(lossPct)} %`],['PAM minima',`${fmt(P.min.map)} mmHg`],['SpO₂ minima',`${fmt(P.min.spo2)} %`],['EtCO₂ massima',`${fmt(P.max.et)} mmHg`],['Temp. minima',`${fmt(P.min.temp,1)} °C`]];
+ const tips=[];if(P.min.map<60)tips.push('Ipotensione: valuta prima riduzione del gas, poi fluidi o trasfusione e, se serve, efedrina o dopamina.');if(P.min.spo2<93)tips.push('Desaturazione: controlla ossigeno e ventilazione; a torace aperto serve sempre IPPV.');if(P.max.et>55)tips.push('Ipercapnia: aumenta la ventilazione (frequenza o pressione del ventilatore).');if(P.min.temp<36.5)tips.push('Ipotermia: accendi il materassino riscaldante all\'inizio, non alla fine.');if(unresolved)tips.push('Restano vasi clampati non sigillati.');if(!hints)tips.push('Eseguito senza consigli: ottimo allenamento.');
+ $('repC').innerHTML=`<h2>${grade}</h2><p class="sub">${CASE.name} · ${CASE.sp}, ${fmt(CASE.kg,CASE.kg%1?1:0)} kg · ${hints?'con consigli':'senza consigli'}${helpUsed?` · aiuto chiesto ${helpUsed} volte`:''}</p><div class="rep">${items.map(([a,b])=>`<div><span>${a}</span><b>${b}</b></div>`).join('')}</div>
+ <h3 style="margin:8px 0 6px;font-size:15px">Errori e complicazioni (${errors.length})</h3><ul class="rl" id="rErr"></ul><h3 style="margin:14px 0 6px;font-size:15px">Cosa migliorare</h3><ul class="rl" id="rTip"></ul>
+ <div class="opts"><button class="go" id="again" type="button">Ripeti l'intervento</button><button class="b" id="other" type="button">Scegli un altro intervento</button></div>`;
+ const re=$('rErr');(errors.length?errors:['Nessun errore registrato.']).forEach(t=>{const li=document.createElement('li');li.textContent=t;re.append(li)});const rt=$('rTip');(tips.length?tips:['Anestesia ben condotta: parametri sempre nei limiti.']).forEach(t=>{const li=document.createElement('li');li.textContent=t;rt.append(li)});
+ $('report').hidden=false;$('again').onclick=()=>{$('report').hidden=true;startCase(caseSel)};$('other').onclick=()=>{$('report').hidden=true;$('menu').hidden=false}}
+
+/* ================= LOOP ================= */
+let lastT=performance.now(),acc=0,uiAcc=0,alAcc=0;
+function frame(now){requestAnimationFrame(frame);const rdt=Math.min(.05,(now-lastT)/1000);lastT=now;
+ for(let i=anims.length-1;i>=0;i--){const a=anims[i],t=clamp((now-a.t0)/a.dur,0,1);a.fn(t);if(t>=1){anims.splice(i,1);a.done&&a.done()}}
+ if(running&&!paused){const dt=rdt*speed;simT+=dt;acc+=dt;while(acc>=.1){physTick(.1);acc-=.1}bleedTick(dt,rdt);
+  if(holding){const s=holding.s,h=pick(holding.e,[O.pool]);if(h&&s.tick(Math.max(rdt,dt),s)){holding=null;next()}else{$('stP').style.width=Math.round(s.prog*100)+'%'}if(Math.random()<.3&&h)spawnDrop(h.point,V((Math.random()-.5)*.02,.05,(Math.random()-.5)*.02),.0008)}
+  monTick(rdt);uiAcc+=rdt;if(uiAcc>.5){uiAcc=0;uiTick()}alAcc+=rdt;if(alAcc>3){alAcc=0;if(alarmList.length)alarmSnd(alarmList.some(a=>a[1]>1))}}
+ dropsTick(rdt);
+ for(let i=smokes.length-1;i>=0;i--){const s=smokes[i];s.life+=rdt;s.s.position.addScaledVector(s.v,rdt);s.s.scale.setScalar(.006+s.life*.03);s.s.material.opacity=.6*(1-s.life/1.6);if(s.life>1.6){s.s.removeFromParent();smokes.splice(i,1)}}
+ if(O.heart){pulseHeart*=Math.exp(-rdt*7);const k=1+.035*pulseHeart;O.heart.scale.set(k,k,k)}
+ if(O.lungs&&P.rr>0){const ph=(simT*P.rr/60)%1,a=P.thorax&&P.vent!=='ippv'?.15:1;const b=1+.06*a*Math.sin(Math.PI*clamp(ph/.4,0,1));O.lungs.forEach(l=>{if(l!==O.lungM||!l.userData.moved)l.scale.y=b})}
+ const pul=.18+.17*Math.sin(now/260);for(const o of hl)o.traverse(m=>{if(m.isMesh&&m.material.emissive)m.material.emissive.setRGB(pul*.05,pul*.3,pul*.27)});
+ controls.update();renderer.render(scene,camera)}
+resize();requestAnimationFrame(frame);
+if(location.hash==='#debug')window.__d={cur,O:()=>O,P,SI:()=>SI,setTool,scr:v=>{const p=v.clone().project(camera),r=renderer.domElement.getBoundingClientRect();return [r.left+(p.x+1)/2*r.width,r.top+(1-p.y)/2*r.height]},wp:o=>o.getWorldPosition(new THREE.Vector3()),speed:x=>speed=x,pk:(x,y)=>{const h=pick({clientX:x,clientY:y});return h?h.object.userData.part+' '+h.point.toArray().map(v=>v.toFixed(3)).join(','):'none'}};
+}
+</script>
+</body>
+</html>

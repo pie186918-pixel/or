@@ -191,8 +191,11 @@ function tex(name){if(TX[name])return TX[name];let t;
  if(name==='mucosa')t=mkTex(256,(u,v)=>{const n=fbm2(u*6,v*6,6,11),ve=Math.abs(fbm2(u*5,v*5,5,13,5)-.5),l=ve<.01;return [255*(l?.85:.95+.05*n),240*(l?.6:1),240*(l?.65:1),n*.5]},3);
  if(name==='serosa')t=mkTex(256,(u,v)=>{const n=fbm2(u*6,v*6,6,15),ve=Math.abs(fbm2(u*3,v*3,3,17,5)-.5),l=ve<.009;return [255*(l?.82:.96),245*(l?.55:1),245*(l?.6:1),n*.4+(l?.5:0)]},3);
  if(name==='lung')t=mkTex(256,(u,v)=>{const [a,b]=wor2(u*16,v*16,16,21),e=b-a,sp=fbm2(u*10,v*10,10,23)>.68;const k=(e<.06?.82:.97)*(sp?.8:1);return [255*k,235*k*(sp?.85:1),240*k,e<.06?.2:.6]},3);
- if(name==='skin')t=mkTex(512,(u,v)=>{const n=fbm2(u*6,v*6,6,31),io=fbm2(u*3,v*3,3,33,3);const f=h3(Math.floor(u*300),Math.floor(v*300),5,7)>.93;const ve=Math.abs(fbm2(u*4,v*4,4,35,5)-.5)<.008;
-  let r=226+14*n,g=178+12*n,b=160+10*n;const st=sm(clamp((io-.45)*4,0,1));r=lerp(r,214,st*.5);g=lerp(g,150,st*.5);b=lerp(b,118,st*.5);if(f){r*=.8;g*=.75;b*=.75}if(ve){r*=.9;g*=.88;b*=1.02}return [r,g,b,n*.5+(f?.3:0)]});
+ if(name==='skin')t=mkTex(1024,(u,v)=>{const n=fbm2(u*8,v*8,8,31,3),m=fbm2(u*3,v*3,3,33,3),pg=fbm2(u*5,v*5,5,37,3);
+  let r=232+24*(n-.5),g=184+20*(n-.5),b=168+20*(n-.5);const pig=sm(clamp((pg-.6)*6,0,1));r=lerp(r,150,pig*.55);g=lerp(g,128,pig*.55);b=lerp(b,126,pig*.55);
+  const ci=sm(clamp((m-.42)*3,0,1));r=lerp(r,214,ci*.3);g=lerp(g,158,ci*.3);b=lerp(b,130,ci*.3);
+  const cx=u*420,cy=v*420,fx=cx-Math.floor(cx),fy=cy-Math.floor(cy),st=h3(Math.floor(cx),Math.floor(cy),5,7)>.45&&Math.hypot(fx-.5,fy-.5)<.22;if(st){r*=.55;g*=.5;b*=.5}
+  const ve=Math.abs(fbm2(u*4,v*4,4,35,4)-.5)<.006;if(ve){r*=.92;g*=.86;b*=.98}return [r,g,b,n*.4+(st?.6:0)]});
  if(name==='drape')t=mkTex(256,(u,v)=>{const w=(Math.sin(u*256*Math.PI)*Math.sin(v*256*Math.PI)),n=fbm2(u*4,v*4,4,41);const k=.86+.08*w+.08*n;return [30*k,86*k,92*k,.5+.3*w]},6);
  if(name==='fur')t=mkTex(512,(u,v)=>{const wv=fbm2(u*3,v*3,3,51),st=Math.sin((v*14+wv*3)*Math.PI*2),hr=fbm2(u*120,v*12,120,53,2);const d=st>.35?.38:1;const k=d*(.6+.5*hr);return [120*k,98*k,78*k,hr]},1);
  if(name==='steel')t=mkTex(128,(u,v)=>{const n=fbm2(u*64,v*2,64,61,2);const k=.85+.15*n;return [230*k,232*k,236*k,n]},1);
@@ -257,7 +260,7 @@ function buildSkin(W,D,H,col){const nx=180,nz=150,pos=[],uv=[],idx=[];for(let j=
  for(let j=0;j<nz;j++)for(let i=0;i<nx;i++){const a=j*(nx+1)+i,b=a+1,c=a+nx+1,d=c+1;idx.push(a,c,b,b,c,d)}
  const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.Float32BufferAttribute(pos,3));g.setAttribute('uv',new THREE.Float32BufferAttribute(uv,2));g.setIndex(idx);g.computeVertexNormals();
  const ac=document.createElement('canvas');ac.width=ac.height=1024;const ax=ac.getContext('2d');ax.fillStyle='#fff';ax.fillRect(0,0,1024,1024);const at=new THREE.CanvasTexture(ac);
- const t=tex(col||'skin');const m=new THREE.MeshPhysicalMaterial({map:t.map,bumpMap:t.bump,bumpScale:.8,roughness:.5,clearcoat:.45,clearcoatRoughness:.25,sheen:.2,sheenColor:new THREE.Color(1,.8,.75),alphaMap:at,alphaTest:.5,side:THREE.DoubleSide});
+ const t=tex(col||'skin');const m=new THREE.MeshPhysicalMaterial({color:0xc99a8c,map:t.map,bumpMap:t.bump,bumpScale:1.4,roughness:.55,clearcoat:.45,clearcoatRoughness:.25,sheen:.2,sheenColor:new THREE.Color(1,.8,.75),alphaMap:at,alphaTest:.5,side:THREE.DoubleSide});
  const mesh=new THREE.Mesh(g,m);mesh.receiveShadow=true;mesh.castShadow=true;mesh.userData={W,D,H,ac,ax,at,wounds:[]};return mesh}
 function skinHoles(){const sk=O.skin;if(!sk)return;const {ax,at,W,D,wounds}=sk.userData;ax.fillStyle='#fff';ax.fillRect(0,0,1024,1024);ax.fillStyle='#000';
  const X=x=>(x+W/2)/W*1024,Y=z=>(z+D/2)/D*1024;for(const w of wounds){if(w.closed)continue;ax.beginPath();for(let k=0;k<2*w.n;k++){const i=k<w.n?k:2*w.n-1-k,sg=k<w.n?1:-1,r=w.wid(i)*.94,p=w.pts[i],sd=w.side[i];const x=X(p.x+sd.x*r*sg),y=Y(p.z+sd.z*r*sg);k?ax.lineTo(x,y):ax.moveTo(x,y)}ax.closePath();ax.fill()}
@@ -335,30 +338,31 @@ function err(t){errors.push(t);toast(t,'err');log(t,'e')}
 
 /* ================= PHYSIOLOGY ================= */
 const P={};
-function initPhys(c){Object.assign(P,{sp:c.sp,kg:c.kg,BV:(c.sp==='cane'?85:60)*c.kg,baseHR:c.sp==='cane'?95:165,baseMAP:82,baseRR:c.sp==='cane'?12:20,hr:0,map:0,spo2:98,etco2:40,rr:0,temp:c.temp??37.6,agent:'iso',vap:c.vap??1.75,o2:1,vent:'spont',vrr:12,pip:12,flu:5,fi:0,fe:0,loss:c.loss||0,boost:0,crys:0,fent:.6,atro:0,efed:0,lido:0,dopa:false,warm:false,stim:0,thorax:false,open:false,manip:0,pvcRun:0,arrest:false,low:{map:0,spo:0},min:{map:999,spo2:100,temp:99},max:{et:0},moveT:0,apneaT:0});
+function initPhys(c){Object.assign(P,{sp:c.sp,kg:c.kg,BV:(c.sp==='cane'?85:60)*c.kg,baseHR:c.sp==='cane'?95:165,baseMAP:82,baseRR:c.sp==='cane'?12:20,hr:0,map:0,spo2:98,etco2:40,rr:0,temp:c.temp??37.6,agent:'iso',vap:c.vap??1.75,o2:1,vent:'spont',vrr:12,pip:12,flu:5,fi:0,fe:0,loss:c.loss||0,boost:0,crys:0,fent:.6,atro:0,efed:0,lido:0,dopa:false,warm:false,stim:0,thorax:false,open:false,manip:0,pvcRun:0,arrest:false,adr:0,fio2:.95,hypox:0,airleak:0,contam:false,cpr:false,vf:false,nArrest:0,rosc:0,adrT:-999,low:{map:0,spo:0},min:{map:999,spo2:100,temp:99},max:{et:0},moveT:0,apneaT:0});
  P.fi=P.vap;P.fe=P.vap*.82;P.hr=P.baseHR;P.map=P.baseMAP;P.rr=P.baseRR;
  if(c.pre)c.pre(P);syncCtl()}
 const MAC=()=>P.agent==='iso'?(P.sp==='cane'?1.3:1.6):(P.sp==='cane'?2.3:2.6);
 function plane(){return (P.fe/MAC())*(1+.3*P.fent)-.45*P.stim}
-function physTick(dt){if(P.arrest)return;
+function physTick(dt){if(P.arrest){arrestTick(dt);return}
  const tf=8+50/(P.o2+.1);P.fi+=((P.o2>.05?P.vap:P.fi*.2)-P.fi)*clamp(dt/tf,0,1);
  let ve;const pl=plane();
  if(P.vent==='ippv'){P.rr=P.vrr;ve=(P.vrr/12)*(P.pip/12)*(P.thorax?.95:1)}
  else{let rr=P.baseRR*clamp(1.55-.6*pl,0,2.2);if(pl>2.1)rr=0;if(P.stim>.4&&pl<.9)rr*=1.3;P.rr+=(rr-P.rr)*clamp(dt/4,0,1);ve=(P.rr/P.baseRR)*(P.thorax?.22:clamp(1.25-.35*pl,.25,1.1))}
  P.ve=ve;P.apneaT=P.rr<1?P.apneaT+dt:0;
  P.fe+=(P.fi*.82-P.fe)*clamp(dt/(45/Math.max(.15,ve)),0,1);
+ P.adr*=Math.exp(-dt/240);P.fio2=P.fio2??.95;if(P.o2<.1)P.fio2=Math.max(.06,P.fio2-dt*.0035*(P.kg>10?1:1.4));else P.fio2+=(.95-P.fio2)*clamp(dt/25,0,1);
  P.fent*=Math.exp(-dt/900);P.atro*=Math.exp(-dt/700);P.efed*=Math.exp(-dt/420);P.lido*=Math.exp(-dt/600);P.stim*=Math.exp(-dt/18);P.crys*=Math.exp(-dt/1500);
  P.crys+=P.flu*P.kg/3600*dt*.3;
  const lossF=Math.max(0,(P.loss-P.crys-P.boost)/P.BV);P.lossF=lossF;
- const vf=1-1.5*Math.max(0,lossF-.1),dep=1-.42*Math.max(0,pl-1),light=pl<.8?1+.4*(.8-pl):1,press=1+.25*P.efed+(P.dopa?.18:0);
- const mapT=P.baseMAP*vf*dep*light*press*(1+.12*P.stim);P.map+=(mapT-P.map)*clamp(dt/7,0,1);
- const hrT=P.baseHR*(light)*(1+.1*P.stim)+Math.max(0,72-P.map)*1.25+P.atro*45+(P.dopa?10:0)+P.efed*8-Math.max(0,pl-1.3)*22-P.fent*8;P.hr+=(hrT-P.hr)*clamp(dt/5,0,1);
- const fio=P.o2>.15?.95:.21;let spT=fio>.5?99.5:94;spT-=Math.max(0,.55-ve)*95;spT-=Math.max(0,45-P.map)*1.1;spT-=Math.max(0,lossF-.3)*40;P.spo2+=(clamp(spT,40,100)-P.spo2)*clamp(dt/7,0,1);
+ const vf=1-1.5*Math.max(0,lossF-.1),dep=1-.42*Math.max(0,pl-1),light=pl<.8?1+.4*(.8-pl):1,press=1+.25*P.efed+(P.dopa?.18:0)+.45*P.adr,hyF=clamp(P.hypox/90,0,1);
+ const mapT=P.baseMAP*vf*dep*light*press*(1+.12*P.stim)*(1-.5*hyF);P.map+=(mapT-P.map)*clamp(dt/7,0,1);
+ const hrT=P.baseHR*(light)*(1+.1*P.stim)+Math.max(0,72-P.map)*1.25+P.atro*45+(P.dopa?10:0)+P.efed*8-Math.max(0,pl-1.3)*22-P.fent*8+45*P.adr;const hrT2=hrT*(1-.6*hyF);P.hr+=(hrT2-P.hr)*clamp(dt/5,0,1);
+ const fo=P.fio2;let spT=fo>=.5?99.5:fo>=.21?94+5.5*(fo-.21)/.29:94-((.21-fo)/.15)*44;spT-=(P.airleak||0)*40;spT-=Math.max(0,.55-ve)*95;spT-=Math.max(0,45-P.map)*1.1;spT-=Math.max(0,lossF-.3)*40;P.spo2+=(clamp(spT,40,100)-P.spo2)*clamp(dt/7,0,1);
  const co=clamp(P.map/80,.35,1.15),etT=P.rr<1?0:clamp(40/Math.max(.3,ve)*co,8,95);P.paco2=(P.paco2??40)+((40/Math.max(.3,ve))-(P.paco2??40))*clamp(dt/12,0,1);P.etco2+=(etT-P.etco2)*clamp(dt/6,0,1);
  P.temp-=dt*(P.open?.00055:.00022)*(P.warm?.25:1);
  if(pl<.7&&P.stim>.25&&simT-P.moveT>25){P.moveT=simT;err('Il paziente reagisce allo stimolo: piano troppo leggero. Approfondisci (gas) o dai analgesia.');P.stim+=.2}
- P.low.map=P.map<32?P.low.map+dt:0;P.low.spo=P.spo2<65?P.low.spo+dt:0;
- if(P.low.map>50||P.low.spo>70||lossF>.48||P.fe/MAC()>3.2){P.arrest=true;err('ARRESTO CARDIACO. Il paziente non è sopravvissuto.');setTimeout(()=>finish(true),3500)}
+ P.hypox=Math.max(0,(P.hypox||0)+(P.spo2<82?dt*(82-P.spo2)/18:-dt*.5));P.low.map=P.map<32?P.low.map+dt:0;
+ if(P.low.map>45)arrest('ipotensione grave');else if(P.hypox>90)arrest('ipossia');else if(lossF>.48)arrest('emorragia');else if(P.fe/MAC()>3)arrest('sovradosaggio di anestetico')
  P.min.map=Math.min(P.min.map,P.map);P.min.spo2=Math.min(P.min.spo2,P.spo2);P.min.temp=Math.min(P.min.temp,P.temp);P.max.et=Math.max(P.max.et,P.etco2)}
 
 /* bleeding / drops tick */
@@ -373,13 +377,13 @@ function dropsTick(dt){let k=0;const floorY=O.floorY??-.2;for(let i=drops.length
 const wave=$('wave');let wx=0,wctx,ww=0,wh=0,last=[null,null,null],nextBeat=0,lastBeat=-9,beatPVC=false,lastPVC=false,breathT=0;
 function sizeWave(){const r=wave.getBoundingClientRect();if(!r.width)return;wave.width=r.width*devicePixelRatio;wave.height=r.height*devicePixelRatio;wctx=wave.getContext('2d');wctx.setTransform(devicePixelRatio,0,0,devicePixelRatio,0,0);ww=r.width;wh=r.height;wctx.fillStyle='#000';wctx.fillRect(0,0,ww,wh);wx=0;last=[null,null,null]}
 const g=(t,m,s)=>Math.exp(-((t-m)*(t-m))/(2*s*s));
-function ecgV(t){if(P.arrest)return P.vf?Math.sin(t*38)*.25+Math.sin(t*23)*.15:0;const a=t-lastBeat,b=t-nextBeat;
+function ecgV(t){if(P.arrest)return (P.vf?Math.sin(t*38)*.25+Math.sin(t*23)*.15+Math.sin(t*51)*.08:0)+(P.cpr?.3*Math.pow(Math.max(0,Math.sin(t*Math.PI*1.85)),3):0);const a=t-lastBeat,b=t-nextBeat;
  if(lastPVC)return 1.25*g(a,.05,.03)-.6*g(a,.11,.035)-.45*g(a,.32,.07);
  return .12*g(b,-.15,.025)+.12*g(a,-.15,.025)*0-.12*g(a,.0,.008)+1*g(a,.02,.009)-.28*g(a,.042,.009)+.26*g(a,.24,.05)}
-function plethV(t){if(P.arrest)return 0;const a=t-lastBeat-.16;if(a<0)return .05;const k=clamp(P.map/90,.15,1.2)*(lastPVC?.45:1);return .05+k*(a<.1?sm(a/.1):(Math.exp(-(a-.1)*5.2)*.95+.12*g(a,.28,.03)))}
+function plethV(t){if(P.arrest)return P.cpr?.05+.14*Math.max(0,Math.sin(t*Math.PI*1.85)):.05;const a=t-lastBeat-.16;if(a<0)return .05;const k=clamp(P.map/90,.15,1.2)*(lastPVC?.45:1);return .05+k*(a<.1?sm(a/.1):(Math.exp(-(a-.1)*5.2)*.95+.12*g(a,.28,.03)))}
 function capV(t){if(P.rr<1)return 0;const per=60/P.rr,ph=(t%per)/per;const exp=ph>.38,p=exp?ph-.38:0;return exp?P.etco2/60*(p<.06?sm(p/.06):1)*(1+.08*p):Math.max(0,P.etco2/60*(1-sm(clamp(ph/.04,0,1))))*(ph<.04?1:0)}
 function monTick(rdt){if(!wctx)return;
- if(!P.arrest&&simT>=nextBeat){lastBeat=nextBeat;const pvcP=(P.manip*.18+(P.map<45?.08:0))*(P.lido>.3?.2:1);lastPVC=Math.random()<pvcP;if(lastPVC)log('Battito prematuro ventricolare');nextBeat=lastBeat+(60/Math.max(20,P.hr))*(lastPVC?.75:1)*(1+(Math.random()-.5)*.04);beep();spurt();pulseHeart=1}
+ if(!P.arrest&&simT>=nextBeat){lastBeat=nextBeat;const pvcP=(P.manip*.18+(P.map<45?.08:0)+.12*P.adr+(P.hypox>30?.1:0))*(P.lido>.3?.2:1);lastPVC=Math.random()<pvcP;if(lastPVC)log('Battito prematuro ventricolare');nextBeat=lastBeat+(60/Math.max(20,P.hr))*(lastPVC?.75:1)*(1+(Math.random()-.5)*.04);beep();spurt();pulseHeart=1}
  const px=rdt*(ww/6.5)*Math.min(speed,1.5);const rows=[[ecgV,'#3dff7a',.3,.18],[plethV,'#3fd4ff',.6,.14],[capV,'#ffe14d',.92,.15]],x0=wx,x1=wx+px;
  wctx.fillStyle='#000';wctx.fillRect(x0+1,0,Math.max(10,px+8),wh);
  rows.forEach(([fn,c,base,amp],i)=>{const y=wh*base-fn(simT)*wh*amp;wctx.strokeStyle=c;wctx.lineWidth=1.6;wctx.beginPath();wctx.moveTo(x0,last[i]??y);wctx.lineTo(x1,y);wctx.stroke();last[i]=y});
@@ -389,8 +393,8 @@ function beep(){if(!AC||!audioOn||P.arrest)return;const f=320+clamp(P.spo2-60,0,
 function alarmSnd(hi){if(!AC||!audioOn)return;const pat=hi?[0,.18,.36,.7,.88]:[0,.25];pat.forEach(d=>{const o=AC.createOscillator(),gn=AC.createGain();o.type='square';o.frequency.value=hi?960:700;const t=AC.currentTime+d;gn.gain.setValueAtTime(0,t);gn.gain.linearRampToValueAtTime(.035,t+.01);gn.gain.setValueAtTime(.035,t+.12);gn.gain.linearRampToValueAtTime(0,t+.14);o.connect(gn).connect(AC.destination);o.start(t);o.stop(t+.16)})}
 function sizzle(){if(!AC||!audioOn)return;const n=AC.sampleRate*.35,b=AC.createBuffer(1,n,AC.sampleRate),d=b.getChannelData(0);for(let i=0;i<n;i++)d[i]=(Math.random()*2-1)*(1-i/n)*.25;const s=AC.createBufferSource(),f=AC.createBiquadFilter();f.type='highpass';f.frequency.value=2500;s.buffer=b;s.connect(f).connect(AC.destination);s.start()}
 let pulseHeart=0;
-function alarms(){const a=[],dog=P.sp==='cane';if(P.arrest)a.push(['ARRESTO CARDIACO',2]);
- if(P.map<60)a.push([`Ipotensione PAM ${fmt(P.map)}`,P.map<45?2:1]);if(P.spo2<93)a.push([`Desaturazione SpO₂ ${fmt(P.spo2)}%`,P.spo2<88?2:1]);
+function alarms(){const a=[],dog=P.sp==='cane';if(P.arrest)a.push([`ARRESTO: ${P.vf?'FV':'asistolia'}${P.cpr?' · RCP in corso':''}`,2]);
+ if(!P.arrest&&P.fio2<.5)a.push(['Ossigeno insufficiente',2]);if(P.map<60)a.push([`Ipotensione PAM ${fmt(P.map)}`,P.map<45?2:1]);if(P.spo2<93)a.push([`Desaturazione SpO₂ ${fmt(P.spo2)}%`,P.spo2<88?2:1]);
  if(P.hr<(dog?55:100))a.push(['Bradicardia',1]);if(P.hr>(dog?170:230))a.push(['Tachicardia',1]);if(P.apneaT>20)a.push(['Apnea',2]);
  if(P.etco2>55)a.push(['Ipercapnia',1]);if(P.temp<36)a.push(['Ipotermia',1]);if(lastPVC&&P.manip>0)a.push(['Aritmia ventricolare',1]);
  return a}
@@ -413,7 +417,10 @@ $('vrr').oninput=()=>{P.vrr=+$('vrr').value;labels()};$('pip').oninput=()=>{P.pi
 $('flu').oninput=()=>{P.flu=+$('flu').value;labels()};$('flu').onchange=()=>log(`Fluidi a ${P.flu} ml/kg/h`);
 $('agent').onclick=e=>{const b=e.target.closest('button');if(!b||b.dataset.v===P.agent)return;P.agent=b.dataset.v;P.vap=P.agent==='iso'?2:3;log(`Cambiato agente: ${P.agent==='iso'?'isoflurano':'sevoflurano'}`);syncCtl()};
 $('vent').onclick=e=>{const b=e.target.closest('button');if(!b)return;P.vent=b.dataset.v;log(P.vent==='ippv'?'Ventilazione meccanica avviata':'Ventilazione spontanea');syncCtl()};
-const DRUGS=[['cry','Bolo cristalloidi 10 ml/kg',()=>{P.crys+=10*P.kg*.35;return `${fmt(10*P.kg)} ml cristalloidi`}],
+const DRUGS=[['adr','Adrenalina 0,01 mg/kg',()=>{P.adr=1;if(P.arrest)P.adrT=simT;return `Adrenalina ${fmt(.01*P.kg,2)} mg IV`}],
+ ['cpr','RCP: compressioni toraciche',()=>{if(!P.arrest&&!P.cpr){err('Compressioni su un paziente con polso: non indicate.');return 'RCP non indicata'}P.cpr=!P.cpr;return P.cpr?'RCP iniziata, compressioni 100–120/min':'RCP sospesa'},()=>P.cpr],
+ ['dfb','Defibrillatore 4 J/kg',()=>defib()],
+ ['cry','Bolo cristalloidi 10 ml/kg',()=>{P.crys+=10*P.kg*.35;return `${fmt(10*P.kg)} ml cristalloidi`}],
  ['bld','Emazie/sangue 10 ml/kg',()=>{P.boost+=10*P.kg*.9;return `${fmt(10*P.kg)} ml emazie concentrate`}],
  ['fen','Fentanyl 3 µg/kg',()=>{P.fent=Math.min(1.2,P.fent+.6);return `Fentanyl ${fmt(3*P.kg)} µg IV`}],
  ['atr','Atropina 0,02 mg/kg',()=>{P.atro=1;return `Atropina ${fmt(.02*P.kg,2)} mg IV`}],
@@ -472,8 +479,8 @@ const CASES={
   cam:[V(.0,.36,.27),V(0,-.035,0)],
   build(){const H=skinH(.032,.26,.24);O.skin=buildSkin(.44,.4,H);world.add(O.skin);reg(O.skin,'skin');drapes([.1,.16],H);
    dish(.15,.085,.19,-.012,0xb7574e,0x8d3a35);O.floorY=-.08;
-   intestines(7,[-.06,.06,-.082,-.064,.02,.14],2);omentum(-.06,.06,.075,.13,-.058);
-   const st=new THREE.Mesh(blob({r:[.07,.035,.05],seed:4,col:(c,t)=>mixc(c,0xd49487,0xbf7166,t)}),tissue('serosa'));st.position.set(-.02,-.06,-.125);world.add(st);
+   intestines(7,[-.06,.06,-.082,-.064,.02,.14],2).forEach(m=>m.userData.part='bowel');omentum(-.06,.06,.075,.13,-.058);
+   const st=new THREE.Mesh(blob({r:[.07,.035,.05],seed:4,col:(c,t)=>mixc(c,0xd49487,0xbf7166,t)}),tissue('serosa'));st.position.set(-.02,-.06,-.125);st.userData.part='bowel';world.add(st);
    const sp=new THREE.Group();const sg=blob({r:[.03,.012,.095],seed:6,amp:.05,cf:5,ws:96,hs:48,warp:(x,y,z)=>[x+.018*(z/.095)**2,y+.006*Math.sin(z*24),z],col:(c,t)=>mixc(c,0x6a1626,0x4a0e1d,t)});
    const spl=new THREE.Mesh(sg,tissue('capsule',{r:.3,cc:1,bs:1}));spl.castShadow=spl.receiveShadow=true;sp.add(spl);
    const ms=new THREE.Mesh(blob({r:[.042,.036,.045],seed:9,amp:.22,f:3.2,cf:7,col:(c,t,v)=>{mixc(c,0x5a0d24,0x2a0610,t);if(t>.62)c.lerp(C.set(0xb76f7a),.5);if(t<.32)c.lerp(C2.set(0x150204),.6)}}),tissue('capsule',{r:.25,cc:1,bs:2.2}));
@@ -501,10 +508,10 @@ const CASES={
  liv:{name:'Massa epatica: lobectomia',sp:'cane',kg:24,desc:'Cane, 24 kg. Massa sul lobo laterale sinistro del fegato, paziente stabile.',tag:'Laparotomia craniale',
   cam:[V(.0,.36,.25),V(0,-.035,-.03)],
   build(){const H=skinH(.03,.26,.24);O.skin=buildSkin(.44,.4,H);world.add(O.skin);reg(O.skin,'skin');drapes([.1,.16],H);
-   dish(.15,.085,.19,-.012,0xb05a50,0x8a3a33);O.floorY=-.08;intestines(5,[-.1,.08,-.075,-.055,.05,.15],5);
+   dish(.15,.085,.19,-.012,0xb05a50,0x8a3a33);O.floorY=-.08;intestines(5,[-.1,.08,-.075,-.055,.05,.15],5).forEach(m=>m.userData.part='bowel');
    const dia=new THREE.Mesh(blob({r:[.15,.06,.03],seed:12,col:(c,t)=>mixc(c,0xb4615a,0x9b4a44,t)}),tissue('muscle'));dia.position.set(0,-.05,-.17);world.add(dia);
    const lobe=(x,z,ry,sx,sz,seed)=>{const m=new THREE.Mesh(blob({r:[sx,.012,sz],seed,amp:.06,cf:5,warp:(a,b,c)=>[a,b+.01*Math.cos(c*15),c],col:(c,t)=>mixc(c,0x5a1a12,0x3c0f0a,t)}),tissue('liver',{r:.24,cc:1,bs:.8}));m.position.set(x,-.04,z);m.rotation.y=ry;m.castShadow=m.receiveShadow=true;world.add(m);return m};
-   O.lobes=[lobe(-.036,-.045,.25,.032,.055,21),lobe(-.03,-.1,.1,.03,.045,22)];
+   O.lobes=[lobe(-.036,-.045,.25,.032,.055,21),lobe(-.03,-.1,.1,.03,.045,22)];O.lobes.forEach(l=>l.userData.part='liver');
    const gb=new THREE.Mesh(new THREE.SphereGeometry(.012,24,16),new THREE.MeshPhysicalMaterial({color:0x2f6b3a,roughness:.15,clearcoat:1,transmission:.3,thickness:.01}));gb.position.set(-.05,-.036,-.02);gb.scale.set(1,.8,1.5);world.add(gb);
    const L=new THREE.Group();const ll=new THREE.Mesh(blob({r:[.04,.013,.075],seed:24,amp:.06,cf:5,col:(c,t)=>mixc(c,0x5c1b13,0x3d100b,t)}),tissue('liver',{r:.24,cc:1,bs:.8}));ll.castShadow=ll.receiveShadow=true;L.add(ll);
    const ms=new THREE.Mesh(blob({r:[.028,.022,.03],seed:25,amp:.25,f:3.5,cf:8,col:(c,t)=>{mixc(c,0xd8b59a,0xb98d74,t);if(t<.38)c.lerp(C2.set(0x7a2c22),.6)}}),tissue('capsule',{r:.35,bs:2.5}));ms.position.set(.008,.012,.03);ms.castShadow=true;L.add(ms);
@@ -531,8 +538,8 @@ const CASES={
   build(){const H=(x,z)=>.03*Math.pow(Math.max(0,1-(x/.27)**2-(z/.24)**2),.6)+.0025*Math.sin(z*90)*Math.max(0,1-(x/.2)**2)+.0012*(fbm3(x*40,0,z*40,5)-.5);
    O.skin=buildSkin(.44,.4,H);world.add(O.skin);reg(O.skin,'skin');drapes([.16,.1],H);dish(.16,.09,.14,-.014,0xb4686a,0x9c4e52);O.floorY=-.09;
    const lung=(x,z,r,seed)=>{const m=new THREE.Mesh(blob({r,seed,amp:.06,cf:6,col:(c,t)=>mixc(c,0xe8a3a3,0xc97b80,t)}),tissue('lung',{r:.45,cc:.5,sheen:.5}));m.position.set(x,-.04,z);m.castShadow=m.receiveShadow=true;world.add(m);return m};
-   O.lungs=[lung(-.04,-.075,[.07,.02,.04],31),lung(-.02,.0,[.05,.018,.035],32),lung(-.03,.08,[.08,.022,.045],33)];O.lungM=O.lungs[1];reg(O.lungM,'lung');
-   const hg=new THREE.Group();const heart=new THREE.Mesh(blob({r:[.045,.04,.055],seed:41,amp:.05,cf:5,col:(c,t,v)=>{mixc(c,0x7a1c1f,0x5c1215,t);const gr=Math.abs(v.x*.8+v.z*.6);if(gr<.07||v.y>.8)c.lerp(C2.set(0xe0bf72),.75)}}),tissue('muscle',{r:.3,cc:1}));heart.castShadow=true;hg.add(heart);
+   O.lungs=[lung(-.04,-.075,[.07,.02,.04],31),lung(-.02,.0,[.05,.018,.035],32),lung(-.03,.08,[.08,.022,.045],33)];O.lungM=O.lungs[1];O.lungs.forEach(l=>l.userData.part='lung');reg(O.lungM,'lung');
+   const hg=new THREE.Group();const heart=new THREE.Mesh(blob({r:[.045,.04,.055],seed:41,amp:.05,cf:5,col:(c,t,v)=>{mixc(c,0x7a1c1f,0x5c1215,t);const gr=Math.abs(v.x*.8+v.z*.6);if(gr<.07||v.y>.8)c.lerp(C2.set(0xe0bf72),.75)}}),tissue('muscle',{r:.3,cc:1}));heart.castShadow=true;heart.userData.part='heart';hg.add(heart);
    const au=new THREE.Group();const aum=new THREE.Mesh(blob({r:[.018,.012,.024],seed:42,amp:.12,cf:6,col:(c,t)=>mixc(c,0x6a1824,0x4e0f19,t)}),tissue('capsule',{r:.3,cc:1}));au.add(aum);
    const ms=new THREE.Mesh(blob({r:[.02,.018,.02],seed:43,amp:.3,f:3,cf:8,col:(c,t)=>{mixc(c,0x3c0a1e,0x1d0410,t);if(t>.6)c.lerp(C2.set(0x8a3a55),.5)}}),tissue('capsule',{r:.25,bs:2.5}));ms.position.set(.004,.008,-.018);au.add(ms);
    au.position.set(-.01,.042,-.012);au.rotation.x=.25;hg.add(au);O.au=au;O.aum=aum;
@@ -625,22 +632,51 @@ function next(){const s=cur();if(!s)return;guideMesh.count=0;setHL([]);log(`✓ 
 function wrongTool(s){const tl=s.tools.map(t=>TN[t]).join(' o ');err(hints?`Strumento non adatto: qui serve ${tl}.`:'Strumento non adatto in questa fase.')}
 function tgMeshes(s){const tm=[];const t=s.t==='multi'?s.items():s.target?s.target():[];(t||[]).forEach(o=>o.traverse(m=>{if(m.isMesh)tm.push(m)}));return tm}
 function isTarget(s,h){if(!h)return false;const tg=s.t==='multi'?s.items():s.target?s.target():[];if(tg===null)return true;let o=h.object;while(o){if(tg.includes(o))return true;o=o.parent}return false}
-function hazardCheck(h){if(!h||!CUT.includes(tool))return;const o=h.object.userData.root||h.object;if(!o.userData.hazard||o.userData.hit)return;o.userData.hit=true;
+function arrest(cause){if(P.arrest)return;P.arrest=true;P.arrT=0;P.cprT=0;P.roscT=0;P.cpr=false;P.vf=Math.random()<((P.manip>.5||bleeds.some(b=>b.on&&b.inj&&b.inj.fatal))?.7:.25);P.nArrest=(P.nArrest||0)+1;
+ err(`ARRESTO CARDIACO (${cause}), ritmo: ${P.vf?'fibrillazione ventricolare':'asistolia'}. RCP: compressioni, IPPV con ossigeno, spegni il gas, adrenalina${P.vf?', defibrillatore':''}; tratta la causa.`);drugBtns()}
+function rosc(){P.arrest=false;P.cpr=false;P.vf=false;P.hr=120;P.map=55;P.hypox=Math.min(P.hypox,40);P.low.map=0;nextBeat=simT;P.rosc=(P.rosc||0)+1;log('Ritorno della circolazione spontanea (ROSC)');toast('ROSC: il cuore è ripartito. Stabilizza il paziente.');drugBtns()}
+function arrestTick(dt){P.arrT+=dt;const cpr=P.cpr;P.hr=0;P.map+=((cpr?28:0)-P.map)*clamp(dt/3,0,1);P.etco2+=((cpr&&P.vent==='ippv'?14:0)-P.etco2)*clamp(dt/5,0,1);P.spo2+=(35-P.spo2)*clamp(dt/30,0,1);P.rr=P.vent==='ippv'?P.vrr:0;
+ if(P.o2<.1)P.fio2=Math.max(.06,P.fio2-dt*.0035);else P.fio2+=(.95-P.fio2)*clamp(dt/25,0,1);P.fi+=((P.o2>.05?P.vap:P.fi)-P.fi)*clamp(dt/20,0,1);if(P.vent==='ippv')P.fe+=(P.fi*.82-P.fe)*clamp(dt/60,0,1);
+ P.adr*=Math.exp(-dt/240);P.crys+=P.flu*P.kg/3600*dt*.3;if(cpr)P.cprT+=dt;P.roscT+=dt;
+ if(P.roscT>=10){P.roscT=0;const lossF=Math.max(0,(P.loss-P.crys-P.boost)/P.BV),big=bleeds.some(b=>b.on&&b.rate>100);
+  if(cpr&&P.cprT>40&&simT-(P.adrT??-999)<240&&P.vent==='ippv'&&P.o2>=.5&&P.fio2>.5&&P.fe/MAC()<1.1&&lossF<.38&&!big&&!P.vf&&Math.random()<.35)rosc()}
+ if(P.arrT>360){err('Rianimazione non riuscita: il paziente è deceduto.');finish(true)}}
+function defib(){if(!P.arrest){err('Scarica su un paziente con polso: provoca fibrillazione ventricolare.');arrest('scarica inappropriata');P.vf=true;return 'Defibrillazione inappropriata'}
+ if(!P.vf){err('Asistolia: il ritmo non è defibrillabile, la scarica è inutile.');return 'Scarica su asistolia'}const x=Math.random();if(x<.3&&P.cprT>30){rosc();return 'Scarica 4 J/kg: ROSC'}if(x<.7){P.vf=false;return 'Scarica 4 J/kg: ora asistolia, continua RCP e adrenalina'}return 'Scarica 4 J/kg: persiste la fibrillazione'}
+const INJ={heart:['cuore',550,1,'Hai lacerato il cuore! Emorragia massiva: clampa subito (Satinsky o pinza emostatica), poi sutura.'],auricle:['atrio destro',250,1,'Lacerazione dell\'atrio: clampa con il Satinsky e sutura.'],
+ liver:['fegato',60,0,'Lesione del fegato: sanguina. Tampona con la garza o clampa, poi sutura.'],livermass:['fegato',60,0,'Lesione del fegato: sanguina. Tampona e sutura.'],spleen:['milza',50,0,'Lesione della milza: sanguina. Tampona con la garza.'],
+ lung:['polmone',20,0,'Lesione polmonare: perde aria e sangue, la saturazione cala. Sutura il polmone.'],bowel:['intestino',4,0,'Perforazione intestinale: contaminazione dell\'addome, rischio di peritonite. Sutura la breccia.'],
+ tongue:['lingua',10,0,'Hai tagliato la lingua: sanguina. Coagula o sutura.'],floor:['pavimento della bocca',5,0,'Incisione fuori dal margine previsto.'],pericardium:['pericardio',3,0,'Incisione del pericardio fuori traccia.'],mass:['massa',12,0,'Hai inciso dentro la massa: rischio di disseminare cellule tumorali.'],skin:['cute',.8,0,'Hai inciso la cute fuori dalla linea prevista.']};
+function scrDist(p,e){const rc=renderer.domElement.getBoundingClientRect(),q=p.clone().project(camera);return Math.hypot(rc.left+(q.x+1)/2*rc.width-e.clientX,rc.top+(1-q.y)/2*rc.height-e.clientY)}
+function hazardCheck(h){if(h&&CUT.includes(tool)){const part=h.object.userData.part,ij=INJ[part],s=cur();const o0=h.object.userData.root||h.object;
+  const legit=s&&s.tools.includes(tool)&&(s.t==='spots'||(s.t==='path'&&isTarget(s,h)));if(ij&&!(o0.userData.hazard)&&!legit){const o=h.object,list=o.userData.inj||(o.userData.inj=[]),md=CASE.near?.004:.012;
+   if(list.length<4&&!list.some(p=>p.distanceTo(h.point)<md)){list.push(h.point.clone());const b=addBleed(h.point,ij[1],{art:ij[1]>100,n:h.wn});b.inj={n:ij[0],fatal:!!ij[2],air:part==='lung',rate:ij[1]};b.hem=true;
+    if(part==='lung')P.airleak=(P.airleak||0)+.12;if(part==='bowel')P.contam=true;P.stim+=.3;err(ij[3])}return}}
+ hazardCheck0(h)}
+function hazardCheck0(h){if(!h||!CUT.includes(tool))return;const o=h.object.userData.root||h.object;if(!o.userData.hazard||o.userData.hit)return;o.userData.hit=true;
  if(o.userData.part==='vessel'){const b=addBleed(h.point,o.userData.art?140:70,{art:o.userData.art,n:V(0,1,0)});b.vessel=o;b.hem=true;err(`Hai reciso un${o.userData.label==='arteria'?'\'arteria':'a vena'} non sigillata! Emorragia: clampa con la pinza emostatica, poi sigilla.`)}
  if(o.userData.part==='nerve')err('Nervo frenico lesionato: paralisi dell\'emidiaframma.')}
-function onDown(e){if(!running||paused||P.arrest)return;if(e.button!==0)return;if(tool==='mano')return;const s=cur();if(!s)return;let h=pick(e);if(!h)return;
+function onDown(e){if(!running||paused)return;if(e.button!==0)return;if(tool==='mano')return;const s=cur();if(!s)return;let h=pick(e);if(!h)return;
  renderer.domElement.setPointerCapture(e.pointerId);
  // hemorrhage clamp handling anywhere
- const hem=bleeds.find(b=>b.on&&b.hem&&b.p.distanceTo(h.point)<.018);if(hem&&tool==='kelly'){hem.on=false;const k=new THREE.Mesh(new THREE.TorusGeometry(.006,.0012,8,20,Math.PI),steelMat());k.position.copy(hem.p);world.add(k);hem.clampM=k;log('Vaso emorragico clampato');toast('Emorragia controllata. Ora sigilla il vaso.');return}
- if(hem&&!hem.on&&tool==='ligasure'&&hem.vessel){hem.clampM&&hem.clampM.removeFromParent();sealAt(hem.vessel,hem.p);return}
+ const ib=bleeds.filter(b=>b.inj&&!b.fixed&&scrDist(b.p,e)<30).sort((a,b)=>scrDist(a.p,e)-scrDist(b.p,e))[0];
+ if(ib&&['garza','kelly','satinsky','porta','elettro'].includes(tool)){
+  if(tool==='porta'){ib.on=false;ib.fixed=true;ib.clampM&&ib.clampM.removeFromParent();stitch(ib.p,ib.n||V(0,1,0),V(1,0,0),CASE.near?.003:.006);if(ib.inj.air)P.airleak=Math.max(0,(P.airleak||0)-.12);log(`Lesione (${ib.inj.n}) suturata`);toast('Lesione suturata.');return}
+  if(!ib.on){toast(ib.clampM?'Già clampata: ora sutura con il portaaghi.':'Già tamponata: sutura con il portaaghi per sicurezza.','w');return}
+  if(tool==='garza'){if(ib.inj.rate>80){toast('Sanguina troppo per una garza: serve un clamp.','w');return}ib.on=false;log(`Tamponata lesione (${ib.inj.n})`);toast('Tamponata. Sutura per chiudere la lesione.');return}
+  if(tool==='elettro'){if(ib.inj.rate>15){toast('Troppo sangue per l\'elettrobisturi.','w');return}ib.on=false;ib.fixed=true;smoke(ib.p);sizzle();log(`Coagulata lesione (${ib.inj.n})`);return}
+  ib.on=false;const k=new THREE.Mesh(new THREE.TorusGeometry(CASE.near?.003:.007,.0012,8,20,Math.PI),steelMat());k.position.copy(ib.p);world.add(k);ib.clampM=k;log(`Lesione (${ib.inj.n}) clampata`);toast('Sanguinamento controllato. Ora sutura con il portaaghi.');return}
+ const hem=bleeds.find(b=>b.on&&b.hem&&!b.inj&&scrDist(b.p,e)<30);if(hem&&tool==='kelly'){hem.on=false;const k=new THREE.Mesh(new THREE.TorusGeometry(.006,.0012,8,20,Math.PI),steelMat());k.position.copy(hem.p);world.add(k);hem.clampM=k;log('Vaso emorragico clampato');toast('Emorragia controllata. Ora sigilla il vaso.');return}
+ const hem2=bleeds.find(b=>!b.on&&b.hem&&b.vessel&&b.clampM&&scrDist(b.p,e)<30);if(hem2&&tool==='ligasure'){const hem=hem2;hem.clampM.removeFromParent();hem.clampM=null;sealAt(hem.vessel,hem.p);return}
  hazardCheck(h);
  if(s.t==='path'){if(!isTarget(s,h)&&s.target()!==null){const h2=pick(e,tgMeshes(s));if(h2)h=h2}if(!s.tools.includes(tool)){if(isTarget(s,h))wrongTool(s);return}if(!isTarget(s,h)){if(hints)toast('Inizia il gesto sul bersaglio evidenziato.','w');return}stroke={s};addPt(s,h);return}
  if(s.t==='hold'){if(!s.tools.includes(tool)){if(isTarget(s,h))wrongTool(s);return}if(isTarget(s,h))holding={s,e}}
- if(s.t==='click'){if(!isTarget(s,h)){const tm=[];(s.target()||[]).forEach(o=>o.traverse(m=>{if(m.isMesh)tm.push(m)}));const h2=pick(e,tm);if(!h2)return;h=h2}if(!s.tools.includes(tool)){wrongTool(s);return}const r=s.act(h,s);if(r===false)return;P.stim+=s.stim||0;if(r!=='async')next();else{setHL([]);s.busy=true}}
+ if(s.t==='click'){if(!isTarget(s,h)){const tm=[];(s.target()||[]).forEach(o=>o.traverse(m=>{if(m.isMesh)tm.push(m)}));const h2=pick(e,tm);if(!h2)return;h=h2;hazardCheck(h)}if(!s.tools.includes(tool)){wrongTool(s);return}const r=s.act(h,s);if(r===false)return;P.stim+=s.stim||0;if(r!=='async')next();else{setHL([]);s.busy=true}}
  if(s.t==='multi'){if(!isTarget(s,h))return;if(!s.tools.includes(tool)){if(!CUT.includes(tool))wrongTool(s);return}if(s.act(h,s)){s.left=s.items().filter(v=>!v.userData.sealed).length;const n=s.items().length;s.prog=1-s.left/n;showStep();setHL(s.items().filter(v=>!v.userData.sealed));if(!s.left){s.done&&s.done();next()}}}
  if(s.t==='spots'){const rc=renderer.domElement.getBoundingClientRect(),sd=b=>{const q=b.p.clone().project(camera);return Math.hypot(rc.left+(q.x+1)/2*rc.width-e.clientX,rc.top+(1-q.y)/2*rc.height-e.clientY)};const sp=s.list.filter(b=>b.on&&sd(b)<30).sort((a,b)=>sd(a)-sd(b))[0];if(!sp)return;if(!s.tools.includes(tool)){wrongTool(s);return}sp.on=false;if(tool==='elettro'){smoke(sp.p);sizzle()}s.left--;s.prog=1-s.left/s.list.length;showStep();if(!s.left)next()}}
 function addPt(s,h){const q={p:h.point.clone(),n:h.wn};s.hits.push(q);addCutMark(q.p,q.n,CASE.near?.0005:.0011);if(s.check)s.check(h);
  const tol=CASE.near?.0035:.011;const dd=(a,b)=>s.flat?Math.hypot(a.x-b.x,a.z-b.z):a.distanceTo(b);s.guidePts.forEach((g,i)=>{if(dd(g.p,q.p)<tol){if(!s.cov[i]||dd(s.cov[i].p,g.p)>dd(q.p,g.p))s.cov[i]=q}});
+ if(CUT.includes(tool)&&s.target()!==null&&!s.offW){const md=Math.min(...s.guidePts.map(g=>dd(g.p,q.p)));if(md>tol*3.2){s.offW=true;addBleed(q.p,CASE.near?.6:1.5,{n:q.n}).toPool=false;err('Taglio fuori dalla linea: hai inciso tessuto sano.')}}
  s.prog=s.cov.filter(Boolean).length/s.cov.length;$('stP').style.width=Math.round(s.prog*100)+'%';P.stim=Math.max(P.stim,(s.stim||.3)*.8)}
 function onMove(e){if(stroke){const s=stroke.s;let h=pick(e);if(h)hazardCheck(h);if((!h||!isTarget(s,h))&&s.target()!==null)h=pick(e,tgMeshes(s));if(!h||!isTarget(s,h))return;const l=s.hits[s.hits.length-1];if(l&&l.p.distanceTo(h.point)<(CASE.near?.0007:.002))return;addPt(s,h)}if(holding)holding.e=e}
 function onUp(){if(stroke){const s=stroke.s;stroke=null;if(s.prog>=s.need){s.wpts=s.guidePts.map((g,i)=>s.cov[i]?{p:s.cov[i].p.clone().lerp(g.p,.35),n:g.n}:g);cutMesh.count=0;s.finish&&s.finish(s);next()}else if(s.prog>.05&&hints)toast(`Incisione incompleta (${Math.round(s.prog*100)}%): continua lungo la linea.`,'w')}holding=null}
@@ -653,7 +689,7 @@ $('cases').onclick=e=>{const b=e.target.closest('.cs');if(!b)return;caseSel=b.da
 function clearWorld(){scene.remove(world);world.traverse(o=>{if(o.geometry)o.geometry.dispose()});world=new THREE.Group();scene.add(world);interact.length=0;O={};bleeds=[];drops.length=0;cutMesh.count=0;guideMesh.count=0;anims.length=0;cavLight.intensity=0;hl=[];
  for(const s of smokes)s.s.removeFromParent();smokes.length=0;controls.minDistance=.12;controls.maxDistance=1.2}
 function startCase(k){clearWorld();CASE=CASES[k];simT=0;errors=[];helpUsed=0;ended=false;$('log').innerHTML='';
- initPhys(CASE);CASE.build();world.traverse(m=>{if(m.isMesh&&!m.userData.part){m.userData.part='tessuto';interact.push(m)}});if(O.skin)skinHoles();camera.position.copy(CASE.cam[0]);controls.target.copy(CASE.cam[1]);camera.near=CASE.near?.002:.005;camera.updateProjectionMatrix();controls.update();
+ initPhys(CASE);CASE.build();{const IS=new Set(interact);world.traverse(m=>{if(m.isMesh&&!IS.has(m)){if(!m.userData.part)m.userData.part='tessuto';interact.push(m)}})}if(O.skin)skinHoles();camera.position.copy(CASE.cam[0]);controls.target.copy(CASE.cam[1]);camera.near=CASE.near?.002:.005;camera.updateProjectionMatrix();controls.update();
  lamp.target.position.copy(CASE.cam[1]);lamp2.target.position.copy(CASE.cam[1]);
  $('caseName').textContent=CASE.name;$('patient').textContent=`${CASE.sp==='cane'?'Cane':'Gatto'} · ${fmt(CASE.kg,CASE.kg%1?1:0)} kg`;
  steps=CASE.steps();SI=0;nextBeat=0;lastBeat=-9;startStep();running=true;paused=false;$('pauseB').textContent='Pausa';setTool('mano');log(`Inizio: ${CASE.name}`);uiTick()}
@@ -671,7 +707,7 @@ $('pauseB').onclick=()=>{if(!running)return;paused=!paused;$('pauseB').textConte
 function finish(dead){if(ended)return;ended=true;running=false;const dur=simT,lossPct=P.loss/P.BV*100;const unresolved=bleeds.filter(b=>b.hem&&b.clampM&&b.vessel&&!b.vessel.userData.sealed).length;
  const grade=dead?'Paziente deceduto':errors.length===0&&P.min.map>=60&&P.min.spo2>=93?'Ottimo':errors.length<=2&&P.min.map>=50?'Buono, con margini di miglioramento':'Da ripetere';
  const items=[['Esito',dead?'Decesso':'Concluso'],['Durata',clockS(dur)],['Perdita ematica',`${fmt(P.loss)} ml`],['% volemia',`${fmt(lossPct)} %`],['PAM minima',`${fmt(P.min.map)} mmHg`],['SpO₂ minima',`${fmt(P.min.spo2)} %`],['EtCO₂ massima',`${fmt(P.max.et)} mmHg`],['Temp. minima',`${fmt(P.min.temp,1)} °C`]];
- const tips=[];if(P.min.map<60)tips.push('Ipotensione: valuta prima riduzione del gas, poi fluidi o trasfusione e, se serve, efedrina o dopamina.');if(P.min.spo2<93)tips.push('Desaturazione: controlla ossigeno e ventilazione; a torace aperto serve sempre IPPV.');if(P.max.et>55)tips.push('Ipercapnia: aumenta la ventilazione (frequenza o pressione del ventilatore).');if(P.min.temp<36.5)tips.push('Ipotermia: accendi il materassino riscaldante all\'inizio, non alla fine.');if(unresolved)tips.push('Restano vasi clampati non sigillati.');if(!hints)tips.push('Eseguito senza consigli: ottimo allenamento.');
+ const tips=[];if(P.min.map<60)tips.push('Ipotensione: valuta prima riduzione del gas, poi fluidi o trasfusione e, se serve, efedrina o dopamina.');if(P.min.spo2<93)tips.push('Desaturazione: controlla ossigeno e ventilazione; a torace aperto serve sempre IPPV.');if(P.max.et>55)tips.push('Ipercapnia: aumenta la ventilazione (frequenza o pressione del ventilatore).');if(P.min.temp<36.5)tips.push('Ipotermia: accendi il materassino riscaldante all\'inizio, non alla fine.');if(unresolved)tips.push('Restano vasi clampati non sigillati.');const openInj=bleeds.filter(b=>b.inj&&!b.fixed).length;if(openInj)tips.push(`${openInj} lesioni accidentali non suturate.`);if(P.contam)tips.push('Contaminazione addominale da perforazione intestinale: rischio di peritonite nel post-operatorio.');if(P.nArrest)tips.push(`Arresto cardiaco ${P.nArrest} volte${P.rosc?`, rianimato con successo ${P.rosc} volte`:''}.`);if(!hints)tips.push('Eseguito senza consigli: ottimo allenamento.');
  $('repC').innerHTML=`<h2>${grade}</h2><p class="sub">${CASE.name} · ${CASE.sp}, ${fmt(CASE.kg,CASE.kg%1?1:0)} kg · ${hints?'con consigli':'senza consigli'}${helpUsed?` · aiuto chiesto ${helpUsed} volte`:''}</p><div class="rep">${items.map(([a,b])=>`<div><span>${a}</span><b>${b}</b></div>`).join('')}</div>
  <h3 style="margin:8px 0 6px;font-size:15px">Errori e complicazioni (${errors.length})</h3><ul class="rl" id="rErr"></ul><h3 style="margin:14px 0 6px;font-size:15px">Cosa migliorare</h3><ul class="rl" id="rTip"></ul>
  <div class="opts"><button class="go" id="again" type="button">Ripeti l'intervento</button><button class="b" id="other" type="button">Scegli un altro intervento</button></div>`;
@@ -692,7 +728,7 @@ function frame(now){requestAnimationFrame(frame);const rdt=Math.min(.05,(now-las
  const pul=.18+.17*Math.sin(now/260);for(const o of hl)o.traverse(m=>{if(m.isMesh&&m.material.emissive)m.material.emissive.setRGB(pul*.05,pul*.3,pul*.27)});
  controls.update();renderer.render(scene,camera)}
 resize();requestAnimationFrame(frame);
-if(location.hash==='#debug')window.__d={cur,O:()=>O,P,SI:()=>SI,setTool,scr:v=>{const p=v.clone().project(camera),r=renderer.domElement.getBoundingClientRect();return [r.left+(p.x+1)/2*r.width,r.top+(1-p.y)/2*r.height]},wp:o=>o.getWorldPosition(new THREE.Vector3()),speed:x=>speed=x,pk:(x,y)=>{const h=pick({clientX:x,clientY:y});return h?h.object.userData.part+' '+h.point.toArray().map(v=>v.toFixed(3)).join(','):'none'}};
+if(location.hash==='#debug')window.__d={cur,O:()=>O,P,SI:()=>SI,setTool,scr:v=>{const p=v.clone().project(camera),r=renderer.domElement.getBoundingClientRect();return [r.left+(p.x+1)/2*r.width,r.top+(1-p.y)/2*r.height]},wp:o=>o.getWorldPosition(new THREE.Vector3()),speed:x=>speed=x,tick:n=>{for(let i=0;i<n;i++){physTick(.1);simT+=.1}},drug:id=>{const d=DRUGS.find(x=>x[0]===id);log(d[2]())},pk:(x,y)=>{const h=pick({clientX:x,clientY:y});return h?h.object.userData.part+' '+h.point.toArray().map(v=>v.toFixed(3)).join(','):'none'}};
 }
 </script>
 </body>

@@ -154,6 +154,8 @@ input[type=range]{width:100%;accent-color:var(--acc);height:28px}
     <div class="opts">
       <label><input type="checkbox" id="optHint" checked> Consigli attivi (bersagli evidenziati e tracce da seguire)</label>
       <label><input type="checkbox" id="optAud" checked> Suoni del monitor</label>
+      <label><input type="checkbox" id="optReal"> Tempi reali (l'intervento dura come in sala; il tempo scorre veloce tra una fase e l'altra)</label>
+      <label><input type="checkbox" id="optEv" checked> Complicazioni impreviste</label>
       <button class="go" id="goB" type="button">Entra in sala</button>
     </div>
     <p class="note">Simulatore didattico: tessuti, sangue e fisiologia sono modelli semplificati generati dal computer, non immagini reali. Procedure, dosi e tempi vanno confrontati con il chirurgo e l'anestesista della clinica: lo strumento serve a ripassare la sequenza e le decisioni, non sostituisce la formazione in sala.</p>
@@ -208,7 +210,7 @@ function tex(name){if(TX[name])return TX[name];let t;
  return TX[name]=t}
 
 /* ---------------- materials ---------------- */
-function tissue(detail,o={}){return new THREE.MeshPhysicalMaterial({vertexColors:true,map:detail?tex(detail).map:null,bumpMap:detail?tex(detail).bump:null,bumpScale:o.bs??1.2,roughness:o.r??.42,metalness:0,clearcoat:o.cc??.9,clearcoatRoughness:o.ccr??.14,sheen:o.sheen??.3,sheenRoughness:.55,sheenColor:new THREE.Color(1,.72,.68),transparent:!!o.tr,opacity:o.op??1,side:o.side??THREE.FrontSide,transmission:o.trn??0,thickness:o.trn?.004:0})}
+function tissue(detail,o={}){return new THREE.MeshPhysicalMaterial({vertexColors:true,map:detail?tex(detail).map:null,bumpMap:detail?tex(detail).bump:null,bumpScale:o.bs??1.2,roughness:o.r??.42,metalness:0,clearcoat:o.cc??.9,clearcoatRoughness:o.ccr??.14,sheen:o.sheen??.3,sheenRoughness:.55,sheenColor:new THREE.Color(1,.72,.68),transparent:!!o.tr,opacity:o.op??1,side:o.side??THREE.FrontSide,transmission:o.trn??0,thickness:o.trn?.004:0,roughnessMap:detail?tex(detail).bump:null})}
 const bloodMat=()=>new THREE.MeshPhysicalMaterial({color:0x5a0207,roughness:.07,clearcoat:1,clearcoatRoughness:.02,metalness:0,sheen:0});
 const steelMat=()=>new THREE.MeshStandardMaterial({color:0xdfe3e8,metalness:1,roughness:.22,map:tex('steel').map});
 const C=new THREE.Color(),C2=new THREE.Color();
@@ -251,7 +253,16 @@ function reg(m,part,extra={}){m.userData.part=part;Object.assign(m.userData,extr
 /* droplets & smoke */
 const DROPS=600,dropMesh=new THREE.InstancedMesh(new THREE.SphereGeometry(1,10,8),bloodMat(),DROPS);dropMesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);dropMesh.frustumCulled=false;scene.add(dropMesh);
 const drops=[];const M4=new THREE.Matrix4(),Q=new THREE.Quaternion(),S3=V();
-function spawnDrop(p,v,s){if(drops.length>=DROPS)drops.shift();drops.push({p:p.clone(),v:v.clone(),s,life:0})}
+const STN=600,stainMesh=new THREE.InstancedMesh(new THREE.CircleGeometry(1,18),new THREE.MeshPhysicalMaterial({color:0x4d0306,roughness:.06,clearcoat:1,clearcoatRoughness:.03,transparent:true,opacity:.93,depthWrite:false,polygonOffset:true,polygonOffsetFactor:-4}),STN);stainMesh.count=0;stainMesh.frustumCulled=false;scene.add(stainMesh);
+const stains=[];let stainDirty=false;const dRay=new THREE.Raycaster();let landList=null,landT=0;
+function addStain(p,n,sz){const near=stains.find(st=>st.p.distanceTo(p)<st.max*.7);if(near){near.max=Math.min(near.max*1.12+sz*.15,CASE&&CASE.near?.008:.03);stainDirty=true;return}
+ const st={p:p.clone().addScaledVector(n,.0002),n:n.clone(),s:sz*.3,max:sz,el:.7+Math.random()*.6,rot:Math.random()*6.3};if(stains.length<STN)stains.push(st);else stains[Math.floor(Math.random()*STN)]=st;stainDirty=true}
+function stainsTick(rdt){if(!stainDirty)return;let grow=false;stains.forEach((st,i)=>{if(st.s<st.max){st.s=Math.min(st.max,st.s+(st.max-st.s)*rdt*1.5+rdt*.0004);grow=true}
+ const q=new THREE.Quaternion().setFromUnitVectors(V(0,0,1),st.n).multiply(new THREE.Quaternion().setFromAxisAngle(V(0,0,1),st.rot));M4.compose(st.p,q,S3.set(st.s,st.s*st.el,1));stainMesh.setMatrixAt(i,M4)});stainMesh.count=stains.length;stainMesh.instanceMatrix.needsUpdate=true;stainDirty=grow}
+function spawnDrop(p,v,s){if(drops.length>=DROPS)drops.shift();const d={p:p.clone(),v:v.clone(),s,life:0};
+ if(Math.random()<.45){if(!landList||performance.now()-landT>500){landList=interact.filter(o=>o.visible&&visibleUp(o)&&o.material&&o.material.colorWrite!==false&&o.userData.part!=='pool');landT=performance.now()}
+  dRay.set(p.clone().add(V(0,.002,0)),V(0,-1,0));dRay.far=.25;const h=dRay.intersectObjects(landList,false)[0];if(h)d.land={y:h.point.y,p:h.point.clone().add(V(v.x,0,v.z).multiplyScalar(.03)),n:h.face?h.face.normal.clone().transformDirection(h.object.matrixWorld):V(0,1,0)}}
+ drops.push(d)}
 const smokeTex=(()=>{const c=document.createElement('canvas');c.width=c.height=64;const x=c.getContext('2d'),g=x.createRadialGradient(32,32,2,32,32,30);g.addColorStop(0,'rgba(235,235,230,.55)');g.addColorStop(1,'rgba(235,235,230,0)');x.fillStyle=g;x.fillRect(0,0,64,64);return new THREE.CanvasTexture(c)})();
 const smokes=[];function smoke(p){for(let i=0;i<6;i++){const s=new THREE.Sprite(new THREE.SpriteMaterial({map:smokeTex,transparent:true,depthWrite:false,opacity:.7}));s.position.copy(p);s.scale.setScalar(.006);scene.add(s);smokes.push({s,v:V((Math.random()-.5)*.01,.025+Math.random()*.02,(Math.random()-.5)*.01),life:0})}}
 /* bleeding sources */
@@ -309,6 +320,20 @@ const segMat=new THREE.MeshPhysicalMaterial({color:0x5e0508,roughness:.1,clearco
 const segS=new THREE.InstancedMesh(new THREE.CylinderGeometry(1,1,1,6),segMat,4000),segF=new THREE.InstancedMesh(new THREE.CylinderGeometry(1,1,1,6),segMat,4000);segS.count=segF.count=0;segS.frustumCulled=segF.frustumCulled=false;scene.add(segS,segF);
 function seg(mesh,a,b,n){if(mesh.count>=4000)return;const rr=(CASE&&CASE.near?.00035:.0008)*(.5+.22*DEPTH),d=b.clone().sub(a),L=d.length();if(L<1e-5||L>.03)return;const mid=a.clone().add(b).multiplyScalar(.5).addScaledVector(n,.00025);
  M4.compose(mid,Q.setFromUnitVectors(V(0,1,0),d.normalize()),S3.set(rr,L+rr,rr*.6));mesh.setMatrixAt(mesh.count++,M4);mesh.instanceMatrix.needsUpdate=true;if(Math.random()<.25)addCutMark(b,n,rr*(1.3+Math.random()))}
+const thrMesh=new THREE.InstancedMesh(new THREE.CylinderGeometry(1,1,1,6),new THREE.MeshStandardMaterial({color:0x2a46c4,roughness:.35}),3000);thrMesh.count=0;thrMesh.frustumCulled=false;scene.add(thrMesh);
+function thrSeg(a,b){if(thrMesh.count>=3000)return;const d=b.clone().sub(a),L=d.length();if(L<1e-5)return;const rr=CASE&&CASE.near?.00018:.00035;M4.compose(a.clone().add(b).multiplyScalar(.5),Q.setFromUnitVectors(V(0,1,0),d.normalize()),S3.set(rr,L,rr));thrMesh.setMatrixAt(thrMesh.count++,M4);thrMesh.instanceMatrix.needsUpdate=true}
+function sutureThread(s,q){const st=s.thr||(s.thr={last:null,acc:0,side:1,prev:null});if(st.prev){const d=q.p.clone().sub(st.prev);st.acc+=d.length();if(st.acc<(CASE.near?.0015:.0035))return;st.acc=0;const sd=V().crossVectors(q.n,d).normalize(),off=CASE.near?.0018:.0045;
+  const tp=q.p.clone().addScaledVector(sd,off*st.side).addScaledVector(q.n,.0005);if(st.last)thrSeg(st.last,tp);if(!st.last)addCutMark(tp,q.n,CASE.near?.0005:.0011);st.last=tp;st.side*=-1}st.prev=q.p.clone()}
+const GRASP=['adson','kelly','garza','mixter','satinsky','porta'],DEFP=['spleen','liver','livermass','lung','bowel','tongue','heart','kidney','pheo','mass','auricle','floor','tessuto','ductus'];
+let grab=null,grabC=null;
+function deformable(o){return o&&o.isMesh&&o.geometry&&o.geometry.attributes.position&&o.geometry.attributes.position.count<25000&&DEFP.includes(o.userData.part)&&o.material.colorWrite!==false}
+function startGrab(h){const o=h.object;if(!o.userData.p0)o.userData.p0=o.geometry.attributes.position.array.slice();grab={o,lp:o.worldToLocal(h.point.clone()),wp:h.point.clone(),n:h.wn.clone(),press:tool==='garza',plane:new THREE.Plane().setFromNormalAndCoplanarPoint(camera.getWorldDirection(V()).negate(),h.point)};P.stim+=.08}
+function moveGrab(e){const r=renderer.domElement.getBoundingClientRect();ndc.set(((e.clientX-r.left)/r.width)*2-1,-((e.clientY-r.top)/r.height)*2+1);ray.setFromCamera(ndc,camera);const q=V();if(!ray.ray.intersectPlane(grab.plane,q))return;
+ let d=q.sub(grab.wp);if(grab.press)d=grab.n.clone().multiplyScalar(-Math.min(.012,d.length()*.6));const mx=CASE.near?.008:.024;if(d.length()>mx)d.setLength(mx);
+ const o=grab.o,a=o.worldToLocal(grab.wp.clone()),b=o.worldToLocal(grab.wp.clone().add(d)),dl=b.sub(a),p=o.geometry.attributes.position,p0=o.userData.p0,sg=CASE.near?.006:.018,s2=2*sg*sg;
+ for(let i=0;i<p.count;i++){const x=p0[i*3]-grab.lp.x,y=p0[i*3+1]-grab.lp.y,z=p0[i*3+2]-grab.lp.z,w=Math.exp(-(x*x+y*y+z*z)/s2);p.array[i*3]=p0[i*3]+dl.x*w;p.array[i*3+1]=p0[i*3+1]+dl.y*w;p.array[i*3+2]=p0[i*3+2]+dl.z*w}
+ p.needsUpdate=true;o.geometry.computeVertexNormals();if(d.length()>mx*.9&&!grab.warn&&['lung','spleen','liver','livermass','heart','auricle','ductus'].includes(o.userData.part)){grab.warn=true;err(`Trazione eccessiva su ${INJ[o.userData.part]?INJ[o.userData.part][0]:'un organo'}: rischio di lacerazione.`);const bb=addBleed(grab.wp,o.userData.part==='ductus'?40:6,{n:grab.n});bb.inj={n:'organo stirato',rate:6};bb.hem=true}}
+function releaseGrab(){const o=grab.o,p=o.geometry.attributes.position,p0=o.userData.p0,cur=p.array.slice();grab=null;animate(500,t=>{const k=1-Math.pow(1-t,3)*Math.cos(t*5);for(let i=0;i<cur.length;i++)p.array[i]=cur[i]+(p0[i]-cur[i])*Math.min(1.05,k);p.needsUpdate=true;if(t>=1)p.array.set(p0);o.geometry.computeVertexNormals()})}
 /* instrument models that follow the pointer */
 const TM={};
 function buildTool(id){const g=new THREE.Group(),m=new THREE.MeshStandardMaterial({color:0xe3e7ec,metalness:1,roughness:.2}),pl=c=>new THREE.MeshStandardMaterial({color:c,roughness:.45});
@@ -326,7 +351,7 @@ function buildTool(id){const g=new THREE.Group(),m=new THREE.MeshStandardMateria
  if(id==='ligasure'){bx(.002,.012,.004,m,0,.006);cy(.0024,.11,pl(0x3a3f46),0,.066);bx(.01,.028,.016,pl(0x2a2e33),0,.13);bx(.006,.022,.008,pl(0x1f6fb5),.008,.115,0,.3)}
  if(id==='elettro'){cy(.0011,.02,m,0,.01);const pen=cy(.0055,.11,pl(0xf0f0ee),0,.075);bx(.004,.012,.003,pl(0xe4c321),0,.07,.0055);bx(.004,.012,.003,pl(0x2f6fd0),0,.085,.0055);g.add(tube([[0,.13,0],[.01,.17,.01],[.03,.2,.02]],.0015,c=>c.setRGB(.9,.9,.9),pl(0xdddddd),{seg:20,rs:6}))}
  if(id==='aspira'){g.add(tube([[0,0,0],[0,.012,0],[.002,.05,.008],[.004,.17,.02]],.0032,c=>c.setRGB(.9,.95,.97),new THREE.MeshPhysicalMaterial({color:0xf2f8fa,roughness:.1,transmission:.7,thickness:.002,transparent:true,opacity:.85}),{seg:40,rs:10}))}
- if(id==='garza'){const gz=bx(.05,.004,.05,new THREE.MeshStandardMaterial({color:0xf4f4f0,roughness:.95,map:tex('drape').map}),0,.002);gz.material.color.set(0xffffff);bx(.05,.0042,.006,pl(0x3d7be0),0,.002,.018)}
+ if(id==='garza'){const gz=bx(.05,.004,.05,new THREE.MeshStandardMaterial({color:0xf6f5f0,roughness:.97,bumpMap:tex('papillae').bump,bumpScale:3}),0,.002);gz.material.color.set(0xffffff);bx(.05,.0042,.006,pl(0x3d7be0),0,.002,.018)}
  if(id==='mixter'){sc(.018,.15);const jw=bx(.0016,.012,.0012,m,.005,.002,0,1.3)}
  if(id==='sega'){cy(.009,.11,pl(0x4a5058),0,.085);bx(.006,.012,.0006,m,0,.006);bx(.0005,.02,.009,m,0,.028)}
  if(id==='divar'){bx(.003,.15,.003,m,0,.085);for(let k=-1;k<=1;k++)bx(.002,.012,.002,m,k*.005,.004,0,.0);bx(.014,.003,.003,m,0,.01)}
@@ -386,22 +411,27 @@ addEventListener('keydown',e=>{if(e.target.matches('input,select'))return;if(e.k
 function penDepth(e){if(e.pointerType==='pen'&&e.pressure>0)setDepth(1+Math.min(4,Math.floor(e.pressure*5)))}
 /* ---------------- UI helpers ---------------- */
 function toast(t,k=''){const d=document.createElement('div');d.className=k;d.textContent=t;$('toast').append(d);setTimeout(()=>d.remove(),k==='err'?5200:3600);while($('toast').children.length>3)$('toast').firstChild.remove()}
-const clockS=t=>`${String(Math.floor(t/60)).padStart(2,'0')}:${String(Math.floor(t%60)).padStart(2,'0')}`;
+const clockS=t=>{const h=Math.floor(t/3600),m=Math.floor(t%3600/60),s=Math.floor(t%60),p=x=>String(x).padStart(2,'0');return h?`${h}:${p(m)}:${p(s)}`:`${p(m)}:${p(s)}`};
+let realMode=false,evOn=true,FF=null;
+function stepMin(s){if(s.min)return s.min;const t=s.title||'';if(/^Chiudi (la parete|il torace)/.test(t))return 22;if(s.t==='multi')return 2.5*s.items().length;if(s.t==='spots')return 8;if(s.t==='hold')return 6;if(s.t==='path'&&s.tools.includes('porta'))return 14;if(s.t==='path'&&s.layers===(CASE.layers||LA)&&s.dn&&s.dn[0]===2)return 4;if(s.t==='path'&&s.dn&&s.dn[0]===4&&/linea alba|intercostali/i.test(t))return 6;if(s.t==='path')return 12;if(/divaricatore/i.test(t))return 4;return 7}
+function ffStart(sec,label){FF={left:sec,tot:sec,label};$('stW').textContent=`⏩ ${label}`}
 function log(t,cls=''){const li=document.createElement('li');li.className=cls;const b=document.createElement('b');b.textContent=clockS(simT);li.append(b,document.createTextNode(t));$('log').prepend(li)}
 function err(t){errors.push(t);toast(t,'err');log(t,'e')}
 
 /* ================= PHYSIOLOGY ================= */
 const P={};
-function initPhys(c){Object.assign(P,{sp:c.sp,kg:c.kg,BV:(c.sp==='cane'?85:60)*c.kg,baseHR:c.sp==='cane'?95:165,baseMAP:82,baseRR:c.sp==='cane'?12:20,hr:0,map:0,spo2:98,etco2:40,rr:0,temp:c.temp??37.6,agent:'iso',vap:c.vap??1.75,o2:1,vent:'spont',vrr:12,pip:12,flu:5,fi:0,fe:0,loss:c.loss||0,boost:0,crys:0,fent:.6,atro:0,efed:0,lido:0,dopa:false,warm:false,stim:0,thorax:false,open:false,manip:0,pvcRun:0,arrest:false,cate:0,alpha:0,beta:0,post:0,bran:0,nora:false,pheo:false,pheoOff:false,pda:false,leak:false,nerve:false,vagus:false,salv:0,noFlow:0,adr:0,fio2:.95,hypox:0,airleak:0,contam:false,cpr:false,vf:false,nArrest:0,rosc:0,adrT:-999,low:{map:0,spo:0},min:{map:999,spo2:100,temp:99},max:{et:0},moveT:0,apneaT:0});
+function initPhys(c){Object.assign(P,{sp:c.sp,kg:c.kg,BV:(c.sp==='cane'?85:60)*c.kg,baseHR:c.sp==='cane'?95:165,baseMAP:82,baseRR:c.sp==='cane'?12:20,hr:0,map:0,spo2:98,etco2:40,rr:0,temp:c.temp??37.6,agent:'iso',vap:c.vap??1.75,o2:1,vent:'spont',vrr:12,pip:12,flu:5,fi:0,fe:0,loss:c.loss||0,boost:0,crys:0,fent:.6,atro:0,efed:0,lido:0,dopa:false,warm:false,stim:0,thorax:false,open:false,manip:0,pvcRun:0,arrest:false,evMap:1,evHR:1,evPVC:0,evSp:0,evEnd:0,nextEv:null,vapEmpty:false,disc:false,isoMl:0,real:0,evDone:[],evList:[],cate:0,alpha:0,beta:0,post:0,bran:0,nora:false,pheo:false,pheoOff:false,pda:false,leak:false,nerve:false,vagus:false,salv:0,noFlow:0,adr:0,fio2:.95,hypox:0,airleak:0,contam:false,cpr:false,vf:false,nArrest:0,rosc:0,adrT:-999,low:{map:0,spo:0},min:{map:999,spo2:100,temp:99},max:{et:0},moveT:0,apneaT:0});
  P.fi=P.vap;P.fe=P.vap*.82;P.hr=P.baseHR;P.map=P.baseMAP;P.rr=P.baseRR;
  if(c.pre)c.pre(P);syncCtl()}
 const MAC=()=>P.agent==='iso'?(P.sp==='cane'?1.3:1.6):(P.sp==='cane'?2.3:2.6);
 function plane(){return (P.fe/MAC())*(1+.3*P.fent)-.45*P.stim}
 function physTick(dt){if(ended)return;if(P.arrest){arrestTick(dt);return}
- const tf=8+50/(P.o2+.1);P.fi+=((P.o2>.05?P.vap:P.fi*.2)-P.fi)*clamp(dt/tf,0,1);
+ P.isoMl=(P.isoMl||0)+3*P.o2*(P.vapEmpty?0:P.vap)/3600*dt;evTick(dt);
+ const tf=8+50/(P.o2+.1);P.fi+=((P.o2>.05?(P.vapEmpty?0:P.vap):P.fi*.2)-P.fi)*clamp(dt/tf,0,1);
  let ve;const pl=plane();
  if(P.vent==='ippv'){P.rr=P.vrr;ve=(P.vrr/12)*(P.pip/12)*(P.thorax?.95:1)}
  else{let rr=P.baseRR*clamp(1.55-.6*pl,0,2.2);if(pl>2.1)rr=0;if(P.stim>.4&&pl<.9)rr*=1.3;P.rr+=(rr-P.rr)*clamp(dt/4,0,1);ve=(P.rr/P.baseRR)*(P.thorax?.22:clamp(1.25-.35*pl,.25,1.1))}
+ if(P.disc){ve=.03;P.rr=0}
  P.ve=ve;P.apneaT=P.rr<1?P.apneaT+dt:0;
  P.fe+=(P.fi*.82-P.fe)*clamp(dt/(45/Math.max(.15,ve)),0,1);
  P.cate*=Math.exp(-dt/45);if(P.pheo&&!P.pheoOff&&P.open)P.cate=Math.max(P.cate,.1);P.alpha*=Math.exp(-dt/600);P.beta*=Math.exp(-dt/300);P.post*=Math.exp(-dt/1500);P.bran*=Math.exp(-dt/45);
@@ -410,9 +440,9 @@ function physTick(dt){if(ended)return;if(P.arrest){arrestTick(dt);return}
  P.crys+=P.flu*P.kg/3600*dt*.3;
  const lossF=Math.max(0,(P.loss-P.crys-P.boost)/P.BV);P.lossF=lossF;
  const vf=1-1.5*Math.max(0,lossF-.1),dep=1-.42*Math.max(0,pl-1),light=pl<.8?1+.4*(.8-pl):1,press=(1+.25*P.efed+(P.dopa?.18:0)+.45*P.adr)*(1+.95*P.cate*(1-.8*P.alpha))*(1-.35*P.post)*(P.nora?1.22:1)*(1-.18*P.alpha*(1-Math.min(1,P.cate))),hyF=clamp(P.hypox/90,0,1);
- const mapT=P.baseMAP*vf*dep*light*press*(1+.12*P.stim)*(1-.5*hyF);P.map+=(mapT-P.map)*clamp(dt/7,0,1);
- const hrT=P.baseHR*(light)*(1+.1*P.stim)+Math.max(0,72-P.map)*1.25+P.atro*45+(P.dopa?10:0)+P.efed*8-Math.max(0,pl-1.3)*22-P.fent*8+45*P.adr;const hrT2=(hrT+70*P.cate*(1-.7*P.beta)-25*P.beta)*(1-.6*hyF)*(1-.5*P.bran);P.hr+=(hrT2-P.hr)*clamp(dt/5,0,1);
- const fo=P.fio2;let spT=fo>=.5?99.5:fo>=.21?94+5.5*(fo-.21)/.29:94-((.21-fo)/.15)*44;spT-=(P.airleak||0)*40;spT-=Math.max(0,.55-ve)*95;spT-=Math.max(0,45-P.map)*1.1;spT-=Math.max(0,lossF-.3)*40;P.spo2+=(clamp(spT,40,100)-P.spo2)*clamp(dt/7,0,1);
+ const mapT=P.baseMAP*vf*dep*light*press*(1+.12*P.stim)*(1-.5*hyF)*(P.evMap||1);P.map+=(mapT-P.map)*clamp(dt/7,0,1);
+ const hrT=P.baseHR*(light)*(1+.1*P.stim)+Math.max(0,72-P.map)*1.25+P.atro*45+(P.dopa?10:0)+P.efed*8-Math.max(0,pl-1.3)*22-P.fent*8+45*P.adr;const hrT2=(hrT+70*P.cate*(1-.7*P.beta)-25*P.beta)*(1-.6*hyF)*(1-.5*P.bran)*(P.evHR||1);P.hr+=(hrT2-P.hr)*clamp(dt/5,0,1);
+ const fo=P.fio2;let spT=-(P.evSp||0)+fo>=.5?99.5:fo>=.21?94+5.5*(fo-.21)/.29:94-((.21-fo)/.15)*44;spT-=(P.airleak||0)*40;P.o2res=clamp((P.o2res??150)+(ve>=.45?dt*1.5:-dt*(1-ve/.45)),0,P.fio2>.5?150:40);spT-=Math.max(0,.55-ve)*95*clamp(1-P.o2res/30,0,1);spT-=Math.max(0,45-P.map)*1.1;spT-=Math.max(0,lossF-.3)*40;P.spo2+=(clamp(spT,40,100)-P.spo2)*clamp(dt/7,0,1);
  const co=clamp(P.map/80,.35,1.15),etT=P.rr<1?0:clamp(40/Math.max(.3,ve)*co,8,95);P.paco2=(P.paco2??40)+((40/Math.max(.3,ve))-(P.paco2??40))*clamp(dt/12,0,1);P.etco2+=(etT-P.etco2)*clamp(dt/6,0,1);
  P.temp-=dt*(P.open?.00055:.00022)*(P.warm?.25:1);
  if(pl<.7&&P.stim>.25&&simT-P.moveT>25){P.moveT=simT;err('Il paziente reagisce allo stimolo: piano troppo leggero. Approfondisci (gas) o dai analgesia.');P.stim+=.2}
@@ -425,7 +455,7 @@ function bleedTick(dt,rdt){for(const b of bleeds){if(!b.on)continue;const ml=b.r
   b.acc+=rdt*(b.art?0:Math.min(8,b.rate/12));while(b.acc>1){b.acc--;const d=V((Math.random()-.5),0,(Math.random()-.5)).multiplyScalar(.006).addScaledVector(b.n,.004);spawnDrop(b.p.clone().addScaledVector(b.n,.001),d,.0009+Math.random()*.0009)}}
  updatePool()}
 function spurt(){for(const b of bleeds)if(b.on&&b.art){const k=clamp(P.map/80,.15,1.3);for(let i=0;i<10;i++){const v=b.n.clone().multiplyScalar(.36*Math.sqrt(k)*(0.6+Math.random()*.5)).add(V((Math.random()-.5)*.06,0,(Math.random()-.5)*.06));spawnDrop(b.p,v,.0008+Math.random()*.0012)}}}
-function dropsTick(dt){let k=0;const floorY=O.floorY??-.2;for(let i=drops.length-1;i>=0;i--){const d=drops[i];d.v.y-=2.2*dt;d.p.addScaledVector(d.v,dt);d.life+=dt;const py=O.pool&&O.pool.visible?O.pool.position.y:floorY;if(d.p.y<py||d.life>2.5){drops.splice(i,1)}}
+function dropsTick(dt){let k=0;const floorY=O.floorY??-.2;for(let i=drops.length-1;i>=0;i--){const d=drops[i];d.v.y-=2.2*dt;d.p.addScaledVector(d.v,dt);d.life+=dt;const py=O.pool&&O.pool.visible?O.pool.position.y:floorY;if(d.land&&d.p.y<=d.land.y&&d.land.y>py){addStain(d.land.p,d.land.n,d.s*(3+Math.random()*3));drops.splice(i,1)}else if(d.p.y<py||d.life>2.5){drops.splice(i,1)}}
  for(const d of drops){const sp=d.v.length();M4.compose(d.p,Q.setFromUnitVectors(V(0,1,0),sp>.02?d.v.clone().normalize():V(0,1,0)),S3.set(d.s,d.s*(1+Math.min(2.5,sp*8)),d.s));dropMesh.setMatrixAt(k++,M4)}dropMesh.count=k;dropMesh.instanceMatrix.needsUpdate=true}
 
 /* ================= MONITOR ================= */
@@ -438,7 +468,7 @@ function ecgV(t){if(P.arrest)return (P.vf?Math.sin(t*38)*.25+Math.sin(t*23)*.15+
 function plethV(t){if(P.arrest)return P.cpr?.05+.14*Math.max(0,Math.sin(t*Math.PI*1.85)):.05;const a=t-lastBeat-.16;if(a<0)return .05;const k=clamp(P.map/90,.15,1.2)*(lastPVC?.45:1);return .05+k*(a<.1?sm(a/.1):(Math.exp(-(a-.1)*5.2)*.95+.12*g(a,.28,.03)))}
 function capV(t){if(P.rr<1)return 0;const per=60/P.rr,ph=(t%per)/per;const exp=ph>.38,p=exp?ph-.38:0;return exp?P.etco2/60*(p<.06?sm(p/.06):1)*(1+.08*p):Math.max(0,P.etco2/60*(1-sm(clamp(ph/.04,0,1))))*(ph<.04?1:0)}
 let sT=0;
-function beat(){lastBeat=nextBeat;const pvcP=(P.manip*.18+(P.map<45?.08:0)+.12*P.adr+(P.hypox>30?.1:0)+.3*P.cate*(1-.7*P.beta))*(P.lido>.3?.2:1);lastPVC=Math.random()<pvcP;if(lastPVC)log('Battito prematuro ventricolare');nextBeat=lastBeat+(60/Math.max(20,P.hr))*(lastPVC?.75:1)*(1+(Math.random()-.5)*.04);beep();spurt();pulseHeart=1}
+function beat(){lastBeat=nextBeat;const pvcP=(P.manip*.18+(P.map<45?.08:0)+.12*P.adr+(P.hypox>30?.1:0)+.3*P.cate*(1-.7*P.beta)+(P.evPVC||0))*(P.lido>.3?.2:1);lastPVC=Math.random()<pvcP;if(lastPVC)log('Battito prematuro ventricolare');nextBeat=lastBeat+(60/Math.max(20,P.hr))*(lastPVC?.75:1)*(1+(Math.random()-.5)*.04);beep();spurt();pulseHeart=1}
 function monTick(){if(!wctx)return;if(sT>simT||simT-sT>1)sT=simT-.02;const pps=(ww/6.5)*Math.min(speed,1.5)/speed,dS=1/300,rows=[[ecgV,'#3dff7a',.3,.18],[plethV,'#3fd4ff',.6,.14],[capV,'#ffe14d',.92,.15]];
  while(sT<simT){sT+=dS;if(!P.arrest&&sT>=nextBeat)beat();const x0=wx,x1=wx+pps*dS;wctx.fillStyle='#000';wctx.fillRect(x0+1,0,10,wh);
   rows.forEach(([fn,c,base,amp],i)=>{const y=wh*base-fn(sT)*wh*amp;wctx.strokeStyle=c;wctx.lineWidth=1.6;wctx.beginPath();wctx.moveTo(x0,last[i]??y);wctx.lineTo(x1,y);wctx.stroke();last[i]=y});
@@ -449,7 +479,7 @@ function alarmSnd(hi){if(!AC||!audioOn)return;const pat=hi?[0,.18,.36,.7,.88]:[0
 function sizzle(){if(!AC||!audioOn)return;const n=AC.sampleRate*.35,b=AC.createBuffer(1,n,AC.sampleRate),d=b.getChannelData(0);for(let i=0;i<n;i++)d[i]=(Math.random()*2-1)*(1-i/n)*.25;const s=AC.createBufferSource(),f=AC.createBiquadFilter();f.type='highpass';f.frequency.value=2500;s.buffer=b;s.connect(f).connect(AC.destination);s.start()}
 let pulseHeart=0;
 function alarms(){const a=[],dog=P.sp==='cane';if(P.arrest)a.push([`ARRESTO: ${P.vf?'FV':'asistolia'}${P.cpr?' · RCP in corso':''}`,2]);
- if(!P.arrest&&P.fio2<.5)a.push(['Ossigeno insufficiente',2]);if(P.map>140)a.push([`Ipertensione PAM ${fmt(P.map)}`,P.map>170?2:1]);if(P.map<60)a.push([`Ipotensione PAM ${fmt(P.map)}`,P.map<45?2:1]);if(P.spo2<93)a.push([`Desaturazione SpO₂ ${fmt(P.spo2)}%`,P.spo2<88?2:1]);
+ if(!P.arrest&&P.fio2<.5)a.push(['Ossigeno insufficiente',2]);if(P.vapEmpty)a.push(['Vaporizzatore vuoto',1]);if(P.disc)a.push(['Circuito scollegato',2]);if(P.map>140)a.push([`Ipertensione PAM ${fmt(P.map)}`,P.map>170?2:1]);if(P.map<60)a.push([`Ipotensione PAM ${fmt(P.map)}`,P.map<45?2:1]);if(P.spo2<93)a.push([`Desaturazione SpO₂ ${fmt(P.spo2)}%`,P.spo2<88?2:1]);
  if(P.hr<(dog?55:100))a.push(['Bradicardia',1]);if(P.hr>(dog?170:230))a.push(['Tachicardia',1]);if(P.apneaT>20)a.push(['Apnea',2]);
  if(P.etco2>55)a.push(['Ipercapnia',1]);if(P.temp<36)a.push(['Ipotermia',1]);if(lastPVC&&P.manip>0)a.push(['Aritmia ventricolare',1]);
  return a}
@@ -486,6 +516,8 @@ const DRUGS=[['adr','Adrenalina 0,01 mg/kg',()=>{P.adr=1;if(P.arrest)P.adrT=simT
  ['fen2','Fentolamina 0,05 mg/kg',()=>{P.alpha=1;return `Fentolamina ${fmt(.05*P.kg,2)} mg IV (alfa-bloccante)`}],
  ['esm','Esmololo 0,5 mg/kg',()=>{P.beta=1;return `Esmololo ${fmt(.5*P.kg,1)} mg IV (beta-bloccante)`}],
  ['nor','Noradrenalina CRI 0,1 µg/kg/min',()=>{P.nora=!P.nora;return P.nora?'Noradrenalina CRI avviata':'Noradrenalina CRI sospesa'},()=>P.nora],
+ ['ric','Ricarica il vaporizzatore',()=>{if(!P.vapEmpty)return 'Vaporizzatore controllato: è pieno';P.vapEmpty=false;return 'Vaporizzatore ricaricato'}],
+ ['cir','Controlla circuito e tubo',()=>{if(!P.disc)return 'Circuito controllato: nessun problema';P.disc=false;return 'Circuito ricollegato'}],
  ['war','Materassino riscaldante',()=>{P.warm=!P.warm;return P.warm?'Riscaldamento attivo':'Riscaldamento spento'},()=>P.warm]];
 function drugBtns(){$('drugs').innerHTML=DRUGS.map(([id,n,,on])=>`<button class="b${on&&on()?' on':''}" data-d="${id}" type="button">${n}${id==='aut'?` <span id="salvN">(${Math.round(P.salv||0)} ml)</span>`:''}</button>`).join('')}
 $('drugs').onclick=e=>{const b=e.target.closest('button');if(!b||!running)return;const d=DRUGS.find(x=>x[0]===b.dataset.d);log(d[2]());drugBtns()};
@@ -651,7 +683,7 @@ const CASES={
    const mass=new THREE.Mesh(blob({r:[.0042,.0033,.0055],seed:51,amp:.3,f:3,cf:9,col:(c,t)=>{mixc(c,0xc9707a,0xa8505c,t);if(t>.6)c.lerp(C2.set(0xf0e0c8),.7);if(t<.3)c.lerp(C2.set(0x6a1018),.5)}}),tissue('papillae',{r:.4,bs:2}));
    mass.position.set(.0095,-.0045,.006);mass.castShadow=true;world.add(mass);reg(mass,'mass');O.mass=mass;
    {const c=mass.position,R=(a,k)=>V(c.x+.0066*k*Math.cos(a),-.0053,c.z+.0095*k*Math.sin(a));O.sv=[[3.6,.8,'v','vena sublinguale caudale'],[5.3,.8,'v','vena sublinguale rostrale'],[1.4,1.2,'a','ramo dell\'arteria linguale']].map(([a,d,k,n])=>vessel([R(a,.7),R(a,1),R(a,1.3)],d,k,n));
-   O.duct=[[.003,-1],[-.003,1]].map(([x,sg],i)=>vessel([V(x,-.0053,-.002),V(x-.0012*sg*-1,-.0054,.008),V(x*.3,-.0055,.02)],.7,'duct',i?'dotto sublinguale':'dotto mandibolare',{preserve:true,pmsg:'Hai chiuso un dotto salivare: rischio di mucocele (ranula).'}))}
+   O.duct=[[.003,-1],[-.003,1]].map(([x,sg],i)=>vessel([V(x,-.0053,-.002),V(x*.25,-.0054,.006),V(x*.1,-.0055,.02)],.7,'duct',i?'dotto sublinguale':'dotto mandibolare',{preserve:true,pmsg:'Hai chiuso un dotto salivare: rischio di mucocele (ranula).'}))}
    const tg=new THREE.Group();const tm=new THREE.Mesh(blob({r:[.0095,.005,.017],seed:52,amp:.04,cf:6,warp:(x,y,z)=>[x,y-.004*Math.pow(Math.max(0,-z/.017),2),z],col:(c,t,v)=>{mixc(c,0xe39aa0,0xcf7c86,t);if(v.y>.3&&v.z>-.2)c.lerp(C2.set(0xf2d6d6),.35)}}),tissue('papillae',{r:.5,cc:.6,bs:1.4,sheen:.4}));
    tm.position.z=-.016;tm.castShadow=tm.receiveShadow=true;tg.add(tm);tg.position.set(0,.0005,.027);world.add(tg);reg(tg,'tongue');O.tongue=tg;
    const et=tube([[0,.004,.016],[0,.007,.03],[.001,.018,.05],[.003,.04,.07]],.0035,(c,t)=>c.setRGB(.85,.9,.92),new THREE.MeshPhysicalMaterial({color:0xeef6f8,roughness:.08,transmission:.85,thickness:.002,transparent:true,opacity:.75}),{seg:60});world.add(et);
@@ -665,7 +697,7 @@ const CASES={
     act:()=>{animate(1100,t=>{O.tongue.rotation.set(.32*sm(t),.5*sm(t),0);O.tongue.position.y=.0005+.004*sm(t)},next);return 'async'}},
    {t:'path',layers:['Mucosa','Sottomucosa','Muscolo','Vasi e dotti profondi','Nervo ipoglosso'],dn:[1,2],over:(h,dl)=>mouthDeep(h,dl),title:'Incidi la mucosa con margine',how:'Con il bisturi segui l\'anello viola attorno alla massa, lasciando qualche millimetro di margine. Evita le caruncole salivari (i due puntini al centro).',why:'Un margine adeguato riduce le recidive; ledere i dotti salivari crea una ranula.',tools:['bisturi','elettro'],target:()=>[O.floor,O.mass],need:.8,stim:.5,
     guide:()=>{const c=O.mass.position,a=[];for(let i=0;i<=28;i++){const t=i/28*Math.PI*2;a.push(V(c.x+.0066*Math.cos(t),0,c.z+.0095*Math.sin(t)))}return projPts([O.floor,O.mass],a)},
-    check:(h)=>{if(O.car.some(p=>p.distanceTo(h.point)<.0028)&&!O.ductHit){O.ductHit=true;err('Hai inciso vicino alla caruncola: possibile lesione del dotto salivare.')}},
+    check:(h)=>{if(O.car.some(p=>p.distanceTo(h.point)<.0022)&&!O.ductHit){O.ductHit=true;err('Hai inciso vicino alla caruncola: possibile lesione del dotto salivare.')}},
     finish:(s)=>{O.loop=s.guidePts}},
    vesselStep({title:'Chiudi i vasi attraversati dall\'incisione',how:'Coagula le due vene sublinguali (0,8 mm) e il ramo dell\'arteria linguale (1,2 mm). Non chiudere i dotti salivari gialli che partono dalle caruncole.',why:'Nel gatto anche pochi ml contano: 4,5 kg hanno circa 270 ml di sangue in tutto.',items:()=>O.sv}),
    {t:'path',layers:['Mucosa','Sottomucosa','Muscolo sotto la massa','Vasi e dotti profondi','Nervo ipoglosso'],dn:[3,3],over:(h,dl)=>mouthDeep(h,dl),title:'Disseca sotto la massa',how:'Con le Metzenbaum ripassa lungo l\'incisione per staccare la massa dai tessuti profondi.',why:'Dissezione smussa e tagliente sotto il piano della lesione.',tools:['metz'],target:()=>[O.floor,O.mass],need:.75,stim:.4,guide:()=>O.loop},
@@ -705,8 +737,8 @@ const CASES={
     finish:()=>{const {ax,at}=O.pleura.userData;ax.fillStyle='#000';ax.fillRect(30,50,190,160);at.needsUpdate=true}},
    {t:'click',title:'Retrai il nervo vago',how:'Passa una sutura di repere attorno al vago con il portaaghi e allontanalo dal dotto.',why:'Il nervo laringeo ricorrente gira attorno al dotto: va protetto.',tools:['porta'],alt:{adson:'Afferrare il nervo con la pinza lo traumatizza.'},target:()=>[O.vagus],stim:.2,
     act:()=>{const v=O.vagus,x0=v.position.x;v.userData.hazard=false;animate(900,t=>{v.position.x=x0-.014*sm(t)},next);return 'async'}},
-   {t:'click',title:'Disseca il lato craniale del dotto',how:'Con la pinza ad angolo retto apri il tessuto sul lato craniale del dotto, parallela a esso, senza forzare.',why:'Dissezione smussa, mai tagliente. Se il paziente è leggero e la pressione alta, la parete è più tesa e si rompe più facilmente.',tools:['mixter'],target:()=>[O.ductus],stim:.3,act:()=>dissect(.03)},
-   {t:'click',title:'Disseca il lato caudale del dotto',how:'Ora il lato caudale, il più pericoloso: la punta della pinza va da caudale verso craniale, delicatamente.',why:'È qui che il dotto si rompe più spesso.',tools:['mixter'],target:()=>[O.ductus],stim:.3,act:()=>dissect(.07)},
+   {t:'click',title:'Disseca il lato craniale del dotto',how:'Con la pinza ad angolo retto apri il tessuto sul lato craniale del dotto, a piccoli passi (3 aperture), parallela a esso, senza forzare.',why:'Dissezione smussa, mai tagliente. Se il paziente è leggero e la pressione alta, la parete è più tesa e si rompe più facilmente.',tools:['mixter'],target:()=>[O.ductus],stim:.3,reps:3,onRep:()=>dissect(.01),act:()=>dissect(.01)},
+   {t:'click',title:'Disseca il lato caudale del dotto',how:'Ora il lato caudale, il più pericoloso: la punta della pinza va da caudale verso craniale, delicatamente.',why:'È qui che il dotto si rompe più spesso.',tools:['mixter'],target:()=>[O.ductus],stim:.3,reps:3,onRep:()=>dissect(.025),act:()=>dissect(.025)},
    {t:'click',title:'Passa le due legature',how:'Con la pinza ad angolo retto passa dietro al dotto e porta attraverso due fili di seta.',why:'Una legatura sul lato aortico e una sul lato polmonare.',tools:['mixter'],alt:{porta:''},target:()=>[O.ductus],stim:.2,
     act:()=>{O.thr=[-.013,-.001].map(x=>{const g=tube([[x,-.041,-.012],[x,-.053,-.004],[x,-.041,.004]],.00045,c=>c.setRGB(.95,.95,.92),new THREE.MeshStandardMaterial({color:0xf2f2ec}),{seg:16,rs:5});world.add(g);return g});return true}},
    {t:'click',title:'Lega il lato aortico',how:'Annoda per prima la legatura vicino all\'aorta, lentamente.',why:'Si lega prima il lato a pressione più alta.',tools:['porta'],target:()=>[O.ductus],stim:.3,act:()=>{ligDuct(-.013,0);return true}},
@@ -778,7 +810,7 @@ const CASES={
    {t:'path',layers:CASES.mand.layers,dn:[2,4],title:'Incidi gengiva e mucosa con 1 cm di margine',how:'Con il bisturi segui la linea viola attorno al segmento con il tumore, sul lato esterno e su quello interno della mandibola, fino al periostio.',why:'1 cm di margine attorno a un ameloblastoma acantomatoso riduce le recidive quasi a zero.',tools:['bisturi','elettro'],target:()=>O.gums,need:.8,stim:.5,
     over:(h,dl)=>{const b=addBleed(h.point,3,{n:h.wn});b.inj={n:'canale mandibolare',rate:3};b.hem=true;err('Troppo profondo: sei entrato nel canale mandibolare.')},
     guide:()=>{const a=[],PI=Math.PI,A=.29*PI,B=.57*PI;for(let i=0;i<=10;i++)a.push(O.off(lerp(A,B,i/10),.0068,.05));for(let i=1;i<=3;i++)a.push(O.off(B,lerp(.0068,-.0068,i/4),.05));for(let i=0;i<=10;i++)a.push(O.off(lerp(B,A,i/10),-.0068,.05));for(let i=1;i<=3;i++)a.push(O.off(A,lerp(-.0068,.0068,i/4),.05));return projPts(O.gums,a)}},
-   {t:'click',title:'Solleva il lembo mucoperiosteo',how:'Con la pinza scolla gengiva e periostio dall\'osso ed esponi la mandibola.',why:'Serve osso pulito per l\'osteotomia e tessuto sano per coprire il difetto.',tools:['adson'],alt:{kelly:''},target:()=>[O.gT],stim:.3,
+   {t:'click',title:'Solleva il lembo mucoperiosteo',how:'Con la pinza scolla gengiva e periostio dall\'osso un tratto alla volta (4 prese) ed esponi la mandibola.',why:'Serve osso pulito per l\'osteotomia e tessuto sano per coprire il difetto.',tools:['adson'],alt:{kelly:''},target:()=>[O.gT],stim:.3,reps:4,onRep:(k)=>{O.gT.material=O.gT.material.clone();O.gT.material.transparent=true;O.gT.material.opacity=1-.2*k},
     act:()=>{O.gT.material=O.gT.material.clone();O.gT.material.transparent=true;animate(800,t=>{O.gT.material.opacity=1-.9*t},()=>{O.gT.visible=false;next()});return 'async'}},
    {t:'path',layers:['Corticale esterna','Midollare','Canale mandibolare','Corticale interna','Tessuti sotto la lingua'],dn:[4,4],title:'Osteotomia caudale',how:'Con la sega oscillante taglia l\'osso lungo la linea dietro al tumore, a tutto spessore fino alla corticale interna.',why:'Attraversando il canale mandibolare si apre l\'arteria alveolare inferiore: sanguinerà.',tools:['sega'],target:()=>O.bones,need:.75,stim:.6,
     over:(h,dl)=>{const b=addBleed(h.point,5,{n:h.wn});b.inj={n:'tessuti sublinguali',rate:5};b.hem=true;err('La sega è uscita oltre la corticale interna: hai leso i tessuti sotto la lingua.')},
@@ -831,8 +863,8 @@ function startStep(){const s=cur();if(!s){finish(false);return}s.prog=0;s.cov=nu
  if(s.t==='multi')s.left=s.items().filter(v=>!v.userData.sealed).length;
  setHL(s.t==='spots'?[]:s.t==='multi'?s.items():s.target?(s.target()||[]):[]);showStep()}
 function showStep(){const s=cur();if(!s)return;$('stepc').hidden=false;$('stN').textContent=`Fase ${SI+1} di ${steps.length}`;$('stT').textContent=s.title;
- const tl=s.tools.map(t=>TN[t]).join(' o ');$('stH').textContent=hints||s.help?`${s.how} (consigliato: ${tl})`:'Consigli disattivati: scegli tu strumento e punto. Usa “Aiuto su questa fase” se ti blocchi.';$('stW').textContent=hints||s.help?s.why:'';$('stP').style.width=Math.round((s.prog||0)*100)+'%'}
-function next(){const s=cur();if(!s)return;guideMesh.count=0;setHL([]);log(`✓ ${s.title}`);SI++;if(SI>=steps.length){setTimeout(()=>finish(false),900);$('stP').style.width='100%';return}startStep()}
+ const tl=s.tools.map(t=>TN[t]).join(' o ');$('stH').textContent=hints||s.help?`${s.how} (consigliato: ${tl})`:'Consigli disattivati: scegli tu strumento e punto. Usa “Aiuto su questa fase” se ti blocchi.';$('stW').textContent=FF?`⏩ ${FF.label}`:hints||s.help?s.why:'';$('stP').style.width=Math.round((s.prog||0)*100)+'%'}
+function next(){const s=cur();if(!s)return;guideMesh.count=0;setHL([]);log(`✓ ${s.title}`);if(realMode&&!P.arrest){const m=stepMin(s);P.real=(P.real||0)+m;ffStart(m*60,`${s.title}: passano circa ${Math.round(m)} minuti di lavoro`)}SI++;if(SI>=steps.length){setTimeout(()=>finish(false),900);$('stP').style.width='100%';return}startStep()}
 const E={exp:'Esposizione senza divaricatore: campo stretto e lembi traumatizzati.',grab:'Hai afferrato un organo delicato con una pinza: rischio di lacerazione.',lig:'Hai lasciato una pinza al posto della legatura: tenuta non sicura.',sat:'Pinza emostatica al posto del Satinsky: tenuta non sicura sull\'atrio.',el:'Elettrobisturi su un vaso di questo calibro: tenuta non sicura.',kv:'Hai solo clampato il vaso, senza sigillarlo.',cut:'Strumento da taglio non ideale per questo tessuto.'};
 const ALT={mixter:{kelly:'Dissezione con la pinza emostatica: punte meno smusse, più rischio di rompere il dotto.',adson:'Dissezione con pinza da tessuto: rischio di lacerare il dotto.'},divar:{adson:'exp',kelly:'exp',garza:'exp'},garza:{adson:'grab',kelly:'grab'},adson:{kelly:'',garza:''},porta:{ligasure:'',kelly:'lig'},satinsky:{kelly:'sat',adson:''},ligasure:{porta:'',elettro:'el',kelly:'kv'},aspira:{garza:''}};
 function allow(s,t){if(s.tools.includes(t))return {ok:true};if(s.alt&&t in s.alt)return {ok:true,m:s.alt[t]?E[s.alt[t]]||s.alt[t]:''};
@@ -844,11 +876,22 @@ function nothing(){toast('Con questo strumento qui non succede nulla.','w')}
 function wrongTool(s){const tl=s.tools.map(t=>TN[t]).join(' o ');err(hints?`Strumento non adatto: qui serve ${tl}.`:'Strumento non adatto in questa fase.')}
 function tgMeshes(s){const tm=[];const t=s.t==='multi'?s.items():s.target?s.target():[];(t||[]).forEach(o=>o.traverse(m=>{if(m.isMesh)tm.push(m)}));return tm}
 function isTarget(s,h){if(!h)return false;const tg=s.t==='multi'?s.items():s.target?s.target():[];if(tg===null)return true;let o=h.object;while(o){if(tg.includes(o))return true;o=o.parent}return false}
+const EVS=[
+ ['vag',()=>{P.evHR=.5;P.evEnd=simT+120;err('Bradicardia improvvisa: riflesso vagale. Valuta l\'atropina.')}],
+ ['vas',()=>{P.evMap=.68;P.evEnd=simT+300;err('Ipotensione improvvisa da vasodilatazione: riduci il gas, fluidi, eventualmente efedrina.')}],
+ ['vt',()=>{P.evPVC=.55;P.evEnd=simT+180;err('Raffiche di battiti ventricolari: valuta la lidocaina.')}],
+ ['ana',()=>{P.evMap=.5;P.evHR=1.35;P.evSp=6;P.evEnd=simT+700;err('Reazione anafilattica a un farmaco: crollo della pressione. Adrenalina e fluidi.')}],
+ ['vap',()=>{P.vapEmpty=true;err('Il vaporizzatore si è svuotato: il paziente si sta alleggerendo.')}],
+ ['circ',()=>{P.disc=true;err('Il circuito si è scollegato: niente ventilazione, CO₂ a zero.')}],
+ ['late',()=>{const vs=interact.filter(m=>m.userData.part==='vessel'&&!m.userData.root&&m.userData.sealed&&!m.userData.preserve&&m.visible&&visibleUp(m));if(!vs.length)return false;const v=vs[Math.floor(Math.random()*vs.length)],u=v.userData;u.sealed=false;u.hazard=true;const b=addBleed(v.userData.curve.getPointAt(.5).clone().applyMatrix4(v.matrixWorld),vRate(u)*.5,{art:u.art});b.vessel=v;b.hem=true;err(`Sanguinamento tardivo: ${u.name} ha ceduto. Richiudilo.`)}]];
+function evTick(dt){if(P.evEnd&&(simT>P.evEnd||(P.evHR<1&&P.atro>.5)||(P.evPVC&&P.lido>.3)||(P.evSp&&P.adr>.5&&simT>P.evEnd-600))){if(P.evSp&&P.adr>.5&&simT<P.evEnd){P.evMap=.85;P.evSp=0;P.evHR=1.1;P.evEnd=simT+120}else{P.evMap=P.evHR=1;P.evPVC=0;P.evSp=0;P.evEnd=0;log('Complicazione risolta')}}
+ if(!evOn||!P.open||P.arrest)return;if(P.nextEv==null)P.nextEv=simT+lerp(180,420,Math.random());if(simT<P.nextEv||P.evEnd||P.vapEmpty||P.disc)return;
+ P.nextEv=simT+lerp(300,720,Math.random());const pool=EVS.filter(x=>!(P.evDone||[]).includes(x[0]));if(!pool.length)return;const ev=pool[Math.floor(Math.random()*pool.length)];if(ev[1]()!==false){(P.evDone=P.evDone||[]).push(ev[0]);P.evList=(P.evList||[]).concat(ev[0])}}
 function arrest(cause){if(P.arrest)return;P.arrest=true;P.arrT=0;P.noFlow=0;P.cprT=0;P.roscT=0;P.cpr=false;P.vf=Math.random()<((P.manip>.5||bleeds.some(b=>b.on&&b.inj&&b.inj.fatal))?.7:.25);P.nArrest=(P.nArrest||0)+1;
  err(`ARRESTO CARDIACO (${cause}), ritmo: ${P.vf?'fibrillazione ventricolare':'asistolia'}. RCP: compressioni, IPPV con ossigeno, spegni il gas, adrenalina${P.vf?', defibrillatore':''}; tratta la causa.`);drugBtns()}
 function rosc(){P.arrest=false;P.cpr=false;P.vf=false;P.hr=120;P.map=55;P.hypox=Math.min(P.hypox,40);P.low.map=0;nextBeat=simT;P.rosc=(P.rosc||0)+1;log('Ritorno della circolazione spontanea (ROSC)');toast('ROSC: il cuore è ripartito. Stabilizza il paziente.');drugBtns()}
 function arrestTick(dt){P.arrT+=dt;const cpr=P.cpr;P.hr=0;P.map+=((cpr?28:0)-P.map)*clamp(dt/3,0,1);P.etco2+=((cpr&&P.vent==='ippv'?14:0)-P.etco2)*clamp(dt/5,0,1);P.spo2+=(35-P.spo2)*clamp(dt/30,0,1);P.rr=P.vent==='ippv'?P.vrr:0;
- if(P.o2<.1)P.fio2=Math.max(.06,P.fio2-dt*.0035);else P.fio2+=(.95-P.fio2)*clamp(dt/25,0,1);P.fi+=((P.o2>.05?P.vap:P.fi)-P.fi)*clamp(dt/20,0,1);if(P.vent==='ippv')P.fe+=(P.fi*.82-P.fe)*clamp(dt/60,0,1);
+ if(P.o2<.1)P.fio2=Math.max(.06,P.fio2-dt*.0035);else P.fio2+=(.95-P.fio2)*clamp(dt/25,0,1);P.fi+=((P.o2>.05?(P.vapEmpty?0:P.vap):P.fi)-P.fi)*clamp(dt/20,0,1);if(P.vent==='ippv')P.fe+=(P.fi*.82-P.fe)*clamp(dt/60,0,1);
  P.adr*=Math.exp(-dt/240);P.crys+=P.flu*P.kg/3600*dt*.3;if(cpr)P.cprT+=dt;else P.noFlow=(P.noFlow||0)+dt;P.roscT+=dt;
  if(P.roscT>=10){P.roscT=0;const lossF=Math.max(0,(P.loss-P.crys-P.boost)/P.BV),big=bleeds.some(b=>b.on&&b.rate>100);
   if(cpr&&P.cprT>40&&simT-(P.adrT??-999)<240&&P.vent==='ippv'&&P.o2>=.5&&P.fio2>.5&&P.fe/MAC()<1.1&&lossF<.38&&!big&&!P.vf&&Math.random()<.35*Math.max(0,1-(P.noFlow||0)/300))rosc()}
@@ -872,12 +915,12 @@ function deepInjury(h,s){const hs=ray.intersectObjects(interact.filter(o=>o.visi
  else{addBleed(h.point,(CASE.near?1.5:8)*(DEPTH-s.dn[1]),{n:h.wn});err(`Taglio troppo profondo (${s.layers[DEPTH-1]}): hai leso i tessuti sottostanti.`)}}
 function mouthDeep(h,dl){if(dl>=5){err('Hai sezionato il nervo ipoglosso: deficit di movimento della lingua.');P.nerve=true}const b=addBleed(h.point,dl>=4?6:2,{n:h.wn});b.inj={n:'arteria linguale profonda',rate:dl>=4?6:2};b.hem=true;if(dl>=4)err('Troppo in profondità: hai lesionato un ramo dell\'arteria linguale.')}
 function hazardCheck(h){if(h&&CUT.includes(tool)){const part=h.object.userData.part,ij=INJ[part],s=cur();const o0=h.object.userData.root||h.object;
-  const legit=s&&allow(s,tool).ok&&(s.t==='spots'||(s.t==='path'&&(isTarget(s,h)||nearGuide(s,h.point))));if(ij&&!(o0.userData.hazard)&&!legit){injure(h,DEPTH);return}}
- hazardCheck0(h)}
-function hazardCheck0(h){if(!h||!CUT.includes(tool))return;const o=h.object.userData.root||h.object;if(!o.userData.hazard||o.userData.hit)return;o.userData.hit=true;
- if(o.userData.part==='vessel'){if(o.userData.kind==='duct'){P.leak=true;err(`Hai reciso ${o.userData.name}: perdita (fistola). Va legato.`);return}const rt=vRate(o.userData)*(DEPTH<2?.35:1);const b=addBleed(h.point,rt,{art:o.userData.art,n:V(0,1,0)});b.vessel=o;b.hem=true;if(o.userData.d>=8){b.inj={n:o.userData.name,fatal:true,rate:rt}}err(`Hai reciso ${o.userData.name} (${fmt(o.userData.d,1)} mm) senza chiuderlo: sanguina${rt>100?' molto':''}. Clampa con la pinza emostatica, poi lega o sigilla.`)}
+  const legit=s&&allow(s,tool).ok&&(s.t==='spots'||(s.t==='path'&&(isTarget(s,h)||nearGuide(s,h.point))));if(ij&&!(o0.userData.hazard)&&!legit){injure(h,DEPTH);return}hazardCheck0(h,legit);return}
+ hazardCheck0(h,false)}
+function hazardCheck0(h,legit){if(!h||!CUT.includes(tool))return;const o=h.object.userData.root||h.object;if(!o.userData.hazard||o.userData.hit)return;o.userData.hit=true;
+ if(o.userData.part==='vessel'){if(o.userData.kind==='duct'){P.leak=true;err(`Hai reciso ${o.userData.name}: perdita (fistola). Va legato.`);return}const rt=vRate(o.userData)*(DEPTH<2?.35:1);const b=addBleed(h.point,rt,{art:o.userData.art,n:V(0,1,0)});b.vessel=o;b.hem=true;if(o.userData.d>=8){b.inj={n:o.userData.name,fatal:true,rate:rt}}const vm=`Hai reciso ${o.userData.name} (${fmt(o.userData.d,1)} mm) senza chiuderlo: sanguina${rt>100?' molto':''}. Clampa con la pinza emostatica, poi lega o sigilla.`;if(legit&&o.userData.d<=2){log(`Aperto ${o.userData.name} lungo l'incisione: va chiuso`);toast(`${o.userData.name} sanguina lungo l'incisione: chiudilo.`,'w')}else err(vm)}
  if(o.userData.part==='nerve'){err(`${o.userData.label==='nervo frenico'||!o.userData.name?'Nervo frenico lesionato: paralisi dell\'emidiaframma.':o.userData.name+' lesionato.'}`);if(o.userData.name==='Nervo vago')P.vagus=true}}
-function onDown(e){if(!running||paused)return;if(e.button!==0)return;penDepth(e);if(tool==='mano')return;const s=cur();if(!s)return;let h=pick(e);if(!h&&s.t==='path'&&s.flat)h=fakeHit(s,e);if(!h)return;
+function onDown(e){if(!running||paused)return;if(FF){toast('Attendi: il tempo dell\'intervento sta scorrendo.','w');return}if(e.button!==0)return;penDepth(e);if(tool==='mano')return;const s=cur();if(!s)return;let h=pick(e);if(!h&&s.t==='path'&&s.flat)h=fakeHit(s,e);if(!h)return;
  renderer.domElement.setPointerCapture(e.pointerId);
  // hemorrhage clamp handling anywhere
  const near3=b=>h.point.distanceTo(b.p)<(CASE.near?.007:.02);const ib=bleeds.filter(b=>b.inj&&!b.fixed&&scrDist(b.p,e)<30&&near3(b)).sort((a,b)=>scrDist(a.p,e)-scrDist(b.p,e))[0];
@@ -893,40 +936,41 @@ function onDown(e){if(!running||paused)return;if(e.button!==0)return;penDepth(e)
  if(h.object.userData.part==='pheo'&&!P.pheoOff&&tool!=='mano'){P.cate=Math.min(1.6,(P.cate||0)+.25)}
  if(tool==='aspira'&&O.pool&&h.object===O.pool&&s.t!=='hold'){holding={free:true,e};return}
  if(CUT.includes(tool))cutDrag={last:h.point.clone()};
+ if(GRASP.includes(tool)&&deformable(h.object)&&!(s.t==='path'&&s.tools.includes(tool)))grabC={h,x:e.clientX,y:e.clientY};
  hazardCheck(h);
  if(s.t==='path'){if(!isTarget(s,h)&&s.target()!==null){const h2=pick(e,tgMeshes(s));if(h2)h=h2}const a=allow(s,tool);if(!a.ok){if(!CUT.includes(tool)&&isTarget(s,h))nothing();return}if(!isTarget(s,h)){if(hints)toast('Inizia il gesto sul bersaglio evidenziato.','w');return}useAlt(s,a);stroke={s};addPt(s,h,e);return}
  if(s.t==='hold'){const a=allow(s,tool);if(!a.ok){if(isTarget(s,h)&&!CUT.includes(tool))nothing();return}if(isTarget(s,h)){useAlt(s,a);holding={s,e,k:tool==='aspira'?1:.25}}}
- if(s.t==='click'){if(!isTarget(s,h)){const tm=[];(s.target()||[]).forEach(o=>o.traverse(m=>{if(m.isMesh)tm.push(m)}));const h2=pick(e,tm);if(!h2)return;h=h2;hazardCheck(h)}const a=allow(s,tool);if(!a.ok){if(!CUT.includes(tool))nothing();return}const r=s.act(h,s);if(r!==false)useAlt(s,a,h);if(r===false)return;P.stim+=s.stim||0;if(r!=='async')next();else{setHL([]);s.busy=true}}
+ if(s.t==='click'){if(!isTarget(s,h)){const tm=[];(s.target()||[]).forEach(o=>o.traverse(m=>{if(m.isMesh)tm.push(m)}));const h2=pick(e,tm);if(!h2)return;h=h2;hazardCheck(h)}const a=allow(s,tool);if(!a.ok){if(!CUT.includes(tool))nothing();return}if(s.reps){s.cnt=(s.cnt||0)+1;if(s.cnt<s.reps){s.prog=s.cnt/s.reps;showStep();P.stim+=(s.stim||0)*.6;useAlt(s,a,h);s.onRep&&s.onRep(s.cnt,h);return}}const r=s.act(h,s);if(r!==false)useAlt(s,a,h);if(r===false)return;P.stim+=s.stim||0;if(r!=='async')next();else{setHL([]);s.busy=true}}
  if(s.t==='multi'){if(!isTarget(s,h)){const h2=pick(e,tgMeshes(s).filter(m=>!(m.userData.root||m).userData.sealed));if(!h2)return;h=h2}{const a=allow(s,tool);if(!a.ok){if(!CUT.includes(tool))nothing();return}useAlt(s,a)}if(s.act(h,s)){s.left=s.items().filter(v=>!v.userData.sealed).length;const n=s.items().length;s.prog=1-s.left/n;showStep();setHL(s.items().filter(v=>!v.userData.sealed));if(!s.left){s.done&&s.done();next()}}}
  if(s.t==='spots'){const rc=renderer.domElement.getBoundingClientRect(),sd=b=>{const q=b.p.clone().project(camera);return Math.hypot(rc.left+(q.x+1)/2*rc.width-e.clientX,rc.top+(1-q.y)/2*rc.height-e.clientY)};const sp=s.list.filter(b=>b.on&&sd(b)<30).sort((a,b)=>sd(a)-sd(b))[0];if(!sp)return;if(!allow(s,tool).ok){nothing();return}sp.on=false;if(tool==='elettro'){smoke(sp.p);sizzle()}s.left--;s.prog=1-s.left/s.list.length;showStep();if(!s.left)next()}}
 function fakeHit(s,e){if(!s.guidePts||!s.guidePts.length)return null;let b=null,bd=26;for(const g of s.guidePts){const d=scrDist(g.p,e);if(d<bd){bd=d;b=g}}return b?{point:b.p.clone(),wn:V(0,1,0),object:{userData:{}},distance:1}:null}
 function addPt(s,h,e){if(CUT.includes(tool)&&s.dn){if(DEPTH<s.dn[0]){const pv0=s.hits[s.hits.length-1];if(pv0)seg(segF,pv0.p,h.point,h.wn);s.hits.push({p:h.point.clone(),n:h.wn,shallow:true});if(!s.shW){s.shW=true;toast(hints?`Troppo superficiale: qui serve arrivare a “${s.layers[s.dn[0]-1]}”. Aumenta la profondità (rotellina).`:'Il taglio non è abbastanza profondo.','w')}return}
   if(DEPTH>s.dn[1]&&!s.deepW){s.deepW=true;s.over?s.over(h,DEPTH):deepInjury(h,s)}}
- const q={p:h.point.clone(),n:h.wn};const pv=s.hits[s.hits.length-1];s.hits.push(q);if(CUT.includes(tool)){if(pv)seg(segS,pv.p,q.p,q.n);else addCutMark(q.p,q.n,CASE.near?.0005:.0011)}if(s.check)s.check(h);
+ const q={p:h.point.clone(),n:h.wn};const pv=s.hits[s.hits.length-1];s.hits.push(q);if(tool==='porta')sutureThread(s,q);if(CUT.includes(tool)){if(pv)seg(segS,pv.p,q.p,q.n);else addCutMark(q.p,q.n,CASE.near?.0005:.0011)}if(s.check)s.check(h);
  const tol=CASE.near?.0035:.011;const dd=(a,b)=>s.flat?Math.hypot(a.x-b.x,a.z-b.z):a.distanceTo(b);s.guidePts.forEach((g,i)=>{if(s.flat&&e?scrDist(g.p,e)<22:dd(g.p,q.p)<tol){if(!s.cov[i]||dd(s.cov[i].p,g.p)>dd(q.p,g.p))s.cov[i]=q}});
  if(CUT.includes(tool)&&s.target()!==null&&!s.offW){const md=Math.min(...s.guidePts.map(g=>dd(g.p,q.p)));if(md>tol*3.2){s.offW=true;addBleed(q.p,CASE.near?.6:1.5,{n:q.n}).toPool=false;err('Taglio fuori dalla linea: hai inciso tessuto sano.')}}
  s.prog=s.cov.filter(Boolean).length/s.cov.length;$('stP').style.width=Math.round(s.prog*100)+'%';P.stim=Math.max(P.stim,(s.stim||.3)*.8)}
-function onMove(e){if(stroke||cutDrag)penDepth(e);if(cutDrag&&!stroke){const h=pick(e);if(h&&h.point.distanceTo(cutDrag.last)>(CASE.near?.0006:.0015)){seg(segF,cutDrag.last,h.point,h.wn);hazardCheck(h);cutDrag.last=h.point.clone()}}if(stroke){const s=stroke.s;let h=pick(e);if(h)hazardCheck(h);if((!h||!isTarget(s,h))&&s.target()!==null)h=pick(e,tgMeshes(s));if(!h&&s.flat)h=fakeHit(s,e);if(!h||!isTarget(s,h))return;const l=s.hits[s.hits.length-1];if(l&&l.p.distanceTo(h.point)<(CASE.near?.0007:.002))return;addPt(s,h,e)}if(holding)holding.e=e}
+function onMove(e){if(grabC&&!grab&&!stroke&&Math.hypot(e.clientX-grabC.x,e.clientY-grabC.y)>6){startGrab(grabC.h);grabC=null}if(grab){moveGrab(e);return}if(stroke||cutDrag)penDepth(e);if(cutDrag&&!stroke){const h=pick(e);if(h&&h.point.distanceTo(cutDrag.last)>(CASE.near?.0006:.0015)){seg(segF,cutDrag.last,h.point,h.wn);hazardCheck(h);cutDrag.last=h.point.clone()}}if(stroke){const s=stroke.s;let h=pick(e);if(h)hazardCheck(h);if((!h||!isTarget(s,h))&&s.target()!==null)h=pick(e,tgMeshes(s));if(!h&&s.flat)h=fakeHit(s,e);if(!h||!isTarget(s,h))return;const l=s.hits[s.hits.length-1];if(l&&l.p.distanceTo(h.point)<(CASE.near?.0007:.002))return;addPt(s,h,e)}if(holding)holding.e=e}
 function userPath(s){s.hits=s.hits.filter(q=>!q.shallow);const G=s.guidePts,tol=CASE.near?.0035:.011,dd=(a,b)=>s.flat?Math.hypot(a.x-b.x,a.z-b.z):a.distanceTo(b),bk=G.map(()=>[]);
  for(const q of s.hits){let bi=-1,bd=9;G.forEach((g,i)=>{const d=dd(g.p,q.p);if(d<bd){bd=d;bi=i}});if(bd<tol*2)bk[bi].push(q)}
  const out=G.map((g,i)=>{const b=bk[i];if(!b.length)return null;const p=V();b.forEach(q=>p.add(q.p));p.multiplyScalar(1/b.length);return {p,n:g.n}});
  for(let i=0;i<out.length;i++)if(!out[i]){const a=i-1;let b=i+1;while(b<out.length&&!out[b])b++;const A=a>=0?out[a]:null,B=b<out.length?out[b]:null;out[i]=A&&B?{p:A.p.clone().lerp(B.p,(i-a)/(b-a)),n:G[i].n}:{p:G[i].p.clone(),n:G[i].n}}
  return out.map((q,i)=>i==0||i==out.length-1?q:{p:out[i-1].p.clone().add(q.p).add(out[i+1].p).multiplyScalar(1/3),n:q.n})}
-function onUp(){cutDrag=null;if(stroke){const s=stroke.s;stroke=null;if(s.prog>=s.need){s.wpts=userPath(s);segS.count=0;cutMesh.count=0;s.finish&&s.finish(s);next()}else if(s.prog>.05&&hints)toast(`Incisione incompleta (${Math.round(s.prog*100)}%): continua lungo la linea.`,'w')}holding=null}
+function onUp(){cutDrag=null;grabC=null;if(grab)releaseGrab();if(stroke){const s=stroke.s;stroke=null;if(s.prog>=s.need){s.wpts=userPath(s);segS.count=0;cutMesh.count=0;s.finish&&s.finish(s);next()}else if(s.prog>.05&&hints)toast(`Incisione incompleta (${Math.round(s.prog*100)}%): continua lungo la linea.`,'w')}holding=null}
 renderer.domElement.addEventListener('pointerdown',onDown);addEventListener('pointermove',onMove);addEventListener('pointerup',onUp);addEventListener('pointercancel',onUp);
 
 /* ================= FLOW ================= */
 let caseSel='emo';
 $('cases').innerHTML=Object.entries(CASES).map(([k,c])=>`<button class="cs${k===caseSel?' on':''}" data-c="${k}" type="button"><em>${c.tag}</em><b>${c.name}</b><span>${c.desc}</span></button>`).join('');
 $('cases').onclick=e=>{const b=e.target.closest('.cs');if(!b)return;caseSel=b.dataset.c;for(const x of $('cases').children)x.classList.toggle('on',x===b)};
-function clearWorld(){segS.count=segF.count=0;scene.remove(world);world.traverse(o=>{if(o.geometry)o.geometry.dispose()});world=new THREE.Group();scene.add(world);interact.length=0;O={};bleeds=[];drops.length=0;cutMesh.count=0;guideMesh.count=0;anims.length=0;cavLight.intensity=0;hl=[];
+function clearWorld(){segS.count=segF.count=0;stains.length=0;stainMesh.count=0;thrMesh.count=0;grab=null;grabC=null;FF=null;scene.remove(world);world.traverse(o=>{if(o.geometry)o.geometry.dispose()});world=new THREE.Group();scene.add(world);interact.length=0;O={};bleeds=[];drops.length=0;cutMesh.count=0;guideMesh.count=0;anims.length=0;cavLight.intensity=0;hl=[];
  for(const s of smokes)s.s.removeFromParent();smokes.length=0;controls.minDistance=.12;controls.maxDistance=1.2}
 function startCase(k){clearWorld();CASE=CASES[k];simT=0;errors=[];helpUsed=0;ended=false;$('log').innerHTML='';
  initPhys(CASE);CASE.build();{const IS=new Set(interact);world.traverse(m=>{if(m.isMesh&&!IS.has(m)){if(!m.userData.part)m.userData.part='tessuto';interact.push(m)}})}if(O.skin)skinHoles();camera.position.copy(CASE.cam[0]);controls.target.copy(CASE.cam[1]);camera.near=CASE.near?.002:.005;camera.updateProjectionMatrix();controls.update();
  lamp.target.position.copy(CASE.cam[1]);lamp2.target.position.copy(CASE.cam[1]);
  $('caseName').textContent=CASE.name;$('patient').textContent=`${CASE.sp==='cane'?'Cane':'Gatto'} · ${fmt(CASE.kg,CASE.kg%1?1:0)} kg`;
  steps=CASE.steps();SI=0;nextBeat=0;lastBeat=-9;sT=0;startStep();running=true;paused=false;$('pauseB').textContent='Pausa';setTool('mano');log(`Inizio: ${CASE.name}`);uiTick()}
-$('goB').onclick=()=>{hints=$('optHint').checked;audioOn=$('optAud').checked;try{AC=AC||new (window.AudioContext||window.webkitAudioContext)();AC.resume()}catch(e){}
+$('goB').onclick=()=>{hints=$('optHint').checked;audioOn=$('optAud').checked;realMode=$('optReal').checked;evOn=$('optEv').checked;try{AC=AC||new (window.AudioContext||window.webkitAudioContext)();AC.resume()}catch(e){}
  hintUI();audUI();$('menu').hidden=true;startCase(caseSel)};
 $('menuB').onclick=()=>{paused=true;$('menu').hidden=false};
 function hintUI(){$('hintB').textContent='Consigli: '+(hints?'sì':'no');$('hintB').classList.toggle('on',hints);$('hintB').setAttribute('aria-pressed',hints)}
@@ -939,8 +983,8 @@ $('pauseB').onclick=()=>{if(!running)return;paused=!paused;$('pauseB').textConte
 
 function finish(dead){if(ended)return;ended=true;running=false;const dur=simT,lossPct=P.loss/P.BV*100;const unresolved=bleeds.filter(b=>b.hem&&b.clampM&&b.vessel&&!b.vessel.userData.sealed).length;
  const grade=dead?'Paziente deceduto':errors.length===0&&P.min.map>=60&&P.min.spo2>=93?'Ottimo':errors.length<=2&&P.min.map>=50?'Buono, con margini di miglioramento':'Da ripetere';
- const items=[['Esito',dead?'Decesso':'Concluso'],['Durata',clockS(dur)],['Perdita ematica',`${fmt(P.loss)} ml`],['% volemia',`${fmt(lossPct)} %`],['PAM minima',`${fmt(P.min.map)} mmHg`],['SpO₂ minima',`${fmt(P.min.spo2)} %`],['EtCO₂ massima',`${fmt(P.max.et)} mmHg`],['Temp. minima',`${fmt(P.min.temp,1)} °C`]];
- const tips=[];if(P.min.map<60)tips.push('Ipotensione: valuta prima riduzione del gas, poi fluidi o trasfusione e, se serve, efedrina o dopamina.');if(P.min.spo2<93)tips.push('Desaturazione: controlla ossigeno e ventilazione; a torace aperto serve sempre IPPV.');if(P.max.et>55)tips.push('Ipercapnia: aumenta la ventilazione (frequenza o pressione del ventilatore).');if(P.min.temp<36.5)tips.push('Ipotermia: accendi il materassino riscaldante all\'inizio, non alla fine.');if(unresolved)tips.push('Restano vasi clampati non sigillati.');const openInj=bleeds.filter(b=>b.inj&&!b.fixed).length;if(P.leak)tips.push('Un dotto (biliare o salivare) è stato aperto o coagulato: rischio di fistola.');if(P.nerve)tips.push('Lesione del nervo ipoglosso.');if(P.vagus)tips.push('Lesione del nervo vago.');const pres=interact.filter(m=>m.userData.preserve&&m.userData.sealed&&!m.userData.root).length;if(pres)tips.push(`${pres} strutture da preservare sono state chiuse.`);const vOpen=interact.filter(m=>m.userData.part==='vessel'&&!m.userData.root&&m.userData.hit&&!m.userData.sealed).length;if(vOpen)tips.push(`${vOpen} vasi tagliati e mai chiusi.`);if(openInj)tips.push(`${openInj} lesioni accidentali non suturate.`);if(P.contam)tips.push('Contaminazione addominale da perforazione intestinale: rischio di peritonite nel post-operatorio.');if(P.nArrest)tips.push(`Arresto cardiaco ${P.nArrest} volte${P.rosc?`, rianimato con successo ${P.rosc} volte`:''}.`);if(!hints)tips.push('Eseguito senza consigli: ottimo allenamento.');
+ const items=[['Esito',dead?'Decesso':'Concluso'],['Durata',clockS(dur)],['Isoflurano consumato',`${fmt(P.isoMl||0,1)} ml`],['Perdita ematica',`${fmt(P.loss)} ml`],['% volemia',`${fmt(lossPct)} %`],['PAM minima',`${fmt(P.min.map)} mmHg`],['SpO₂ minima',`${fmt(P.min.spo2)} %`],['EtCO₂ massima',`${fmt(P.max.et)} mmHg`],['Temp. minima',`${fmt(P.min.temp,1)} °C`]];
+ const tips=[];if(P.min.map<60)tips.push('Ipotensione: valuta prima riduzione del gas, poi fluidi o trasfusione e, se serve, efedrina o dopamina.');if(P.min.spo2<93)tips.push('Desaturazione: controlla ossigeno e ventilazione; a torace aperto serve sempre IPPV.');if(P.max.et>55)tips.push('Ipercapnia: aumenta la ventilazione (frequenza o pressione del ventilatore).');if(P.min.temp<36.5)tips.push('Ipotermia: accendi il materassino riscaldante all\'inizio, non alla fine.');if(unresolved)tips.push('Restano vasi clampati non sigillati.');const openInj=bleeds.filter(b=>b.inj&&!b.fixed).length;if((P.evList||[]).length)tips.push(`Complicazioni impreviste affrontate: ${P.evList.length}.`);if(P.vapEmpty)tips.push('Il vaporizzatore è rimasto vuoto.');if(P.disc)tips.push('Il circuito è rimasto scollegato.');if(P.leak)tips.push('Un dotto (biliare o salivare) è stato aperto o coagulato: rischio di fistola.');if(P.nerve)tips.push('Lesione del nervo ipoglosso.');if(P.vagus)tips.push('Lesione del nervo vago.');const pres=interact.filter(m=>m.userData.preserve&&m.userData.sealed&&!m.userData.root).length;if(pres)tips.push(`${pres} strutture da preservare sono state chiuse.`);const vOpen=interact.filter(m=>m.userData.part==='vessel'&&!m.userData.root&&m.userData.hit&&!m.userData.sealed).length;if(vOpen)tips.push(`${vOpen} vasi tagliati e mai chiusi.`);if(openInj)tips.push(`${openInj} lesioni accidentali non suturate.`);if(P.contam)tips.push('Contaminazione addominale da perforazione intestinale: rischio di peritonite nel post-operatorio.');if(P.nArrest)tips.push(`Arresto cardiaco ${P.nArrest} volte${P.rosc?`, rianimato con successo ${P.rosc} volte`:''}.`);if(!hints)tips.push('Eseguito senza consigli: ottimo allenamento.');
  $('repC').innerHTML=`<h2>${grade}</h2><p class="sub">${CASE.name} · ${CASE.sp}, ${fmt(CASE.kg,CASE.kg%1?1:0)} kg · ${hints?'con consigli':'senza consigli'}${helpUsed?` · aiuto chiesto ${helpUsed} volte`:''}</p><div class="rep">${items.map(([a,b])=>`<div><span>${a}</span><b>${b}</b></div>`).join('')}</div>
  <h3 style="margin:8px 0 6px;font-size:15px">Errori e complicazioni (${errors.length})</h3><ul class="rl" id="rErr"></ul><h3 style="margin:14px 0 6px;font-size:15px">Cosa migliorare</h3><ul class="rl" id="rTip"></ul>
  <div class="opts"><button class="go" id="again" type="button">Ripeti l'intervento</button><button class="b" id="other" type="button">Scegli un altro intervento</button></div>`;
@@ -951,11 +995,11 @@ function finish(dead){if(ended)return;ended=true;running=false;const dur=simT,lo
 let lastT=performance.now(),acc=0,uiAcc=0,alAcc=0;
 function frame(now){requestAnimationFrame(frame);const rdt=Math.min(.05,(now-lastT)/1000);lastT=now;
  for(let i=anims.length-1;i>=0;i--){const a=anims[i],t=clamp((now-a.t0)/a.dur,0,1);a.fn(t);if(t>=1){anims.splice(i,1);a.done&&a.done()}}
- if(running&&!paused){const dt=rdt*speed;simT+=dt;acc+=dt;while(acc>=.1){physTick(.1);acc-=.1}bleedTick(dt,rdt);
+ if(running&&!paused){let dt=rdt*speed;if(FF){dt=Math.min(FF.left,rdt*Math.max(150,FF.tot/2.5));FF.left-=dt;if(FF.left<=0){FF=null;showStep()}}simT+=dt;acc+=dt;while(acc>=.1){physTick(.1);acc-=.1}bleedTick(dt,rdt);
   if(holding&&holding.free){const h=pick(holding.e,[O.pool]);if(h){const a=Math.min(O.poolVol,55*Math.max(rdt,dt));P.salv=(P.salv||0)+a;O.poolVol-=a;updatePool();if(Math.random()<.3)spawnDrop(h.point,V(0,.05,0),.0008)}}
   else if(holding){const s=holding.s,h=pick(holding.e,[O.pool]);if(h&&s.tick(Math.max(rdt,dt)*(holding.k||1),s)){holding=null;next()}else{$('stP').style.width=Math.round(s.prog*100)+'%'}if(Math.random()<.3&&h)spawnDrop(h.point,V((Math.random()-.5)*.02,.05,(Math.random()-.5)*.02),.0008)}
   monTick();uiAcc+=rdt;if(uiAcc>.5){uiAcc=0;uiTick()}alAcc+=rdt;if(alAcc>3){alAcc=0;if(alarmList.length)alarmSnd(alarmList.some(a=>a[1]>1))}}
- dropsTick(rdt);updTool();
+ dropsTick(rdt);stainsTick(rdt);updTool();
  for(let i=smokes.length-1;i>=0;i--){const s=smokes[i];s.life+=rdt;s.s.position.addScaledVector(s.v,rdt);s.s.scale.setScalar(.006+s.life*.03);s.s.material.opacity=.6*(1-s.life/1.6);if(s.life>1.6){s.s.removeFromParent();smokes.splice(i,1)}}
  if(O.heart){pulseHeart*=Math.exp(-rdt*7);const k=1+.035*pulseHeart;O.heart.scale.set(k,k,k)}
  if(O.lungs&&P.rr>0){const ph=(simT*P.rr/60)%1,a=P.thorax&&P.vent!=='ippv'?.15:1;const b=1+.06*a*Math.sin(Math.PI*clamp(ph/.4,0,1));O.lungs.forEach(l=>{if(l!==O.lungM||!l.userData.moved)l.scale.y=b})}
